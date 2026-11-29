@@ -12,6 +12,7 @@ final class Browser: NSObject, ObservableObject {
 
     @Published var editing = false {
         didSet {
+            Keyboard.fieldUp = editing
             // The keyboard leaves the moment the field is put away, not when
             // the field's own exit has finished animating: until then the
             // field would still be first responder, and the keyboard would

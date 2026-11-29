@@ -137,7 +137,9 @@ struct Field: View {
                     .padding(.trailing, offer.tab != nil ? 14 : 2)
                     .frame(height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        // The box's corner less its padding: the two curves
+                        // run side by side, not a tighter one inside a round one.
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .fill(index == 0 ? Palette.wash : Color.clear)
                     )
                     .contentShape(Rectangle())
@@ -313,9 +315,9 @@ struct Start: View {
             }
         }
         .buttonStyle(.plain)
+        // The keyboard this menu takes away keeps its place (Keyboard.fieldUp):
+        // the tiles stay under the finger.
         .contextMenu {
-            // Built as the menu opens, before it takes the keyboard away.
-            let _ = Keyboard.hold()
             if let bookmark {
                 Button(role: .destructive) {
                     withAnimation(Motion.quick) { bookmarks.remove(bookmark) }

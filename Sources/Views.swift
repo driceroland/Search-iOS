@@ -236,20 +236,28 @@ final class Keyboard: ObservableObject {
 
     private var watching: [NSObjectProtocol] = []
 
-    /// A tile on New tab is being held: its menu takes the keyboard away
-    /// for as long as it's up, and the page under it mustn't drop with it
-    /// (the tile would leave the finger). The keyboard's place is kept
-    /// until it comes back or the field is put away.
+    /// The keyboard's place is kept although the keyboard has gone: a tile
+    /// on New tab is held, its menu took the keyboard away, and the page
+    /// under it mustn't drop with it (the tile would leave the finger, and
+    /// jump back up once the menu goes). Kept until the field is put away.
     static var held = false
-    static func hold() { if Keyboard.shown { held = true } }
+    /// The field is up (Browser.editing): the keyboard going while it is can
+    /// only be something over it taking the keyboard for a moment, a tile's
+    /// menu. (Asked from inside the menu, as before, it never came in time:
+    /// SwiftUI builds a menu's items with the view, not as it opens.)
+    static var fieldUp = false
     /// The keyboard is up now.
     private(set) static var shown = false
     static let release = Notification.Name("Keyboard.release")
 
     init() {
         let center = NotificationCenter.default
+        // The did- notices too: a keyboard from another app (a Chinese 10-key
+        // one, say) can say its full height only once it's up, its word bar
+        // included, and the pill was left under that bar.
         for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification,
-                     UIResponder.keyboardWillChangeFrameNotification] {
+                     UIResponder.keyboardWillChangeFrameNotification,
+                     UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification] {
             watching.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 let info = note.userInfo ?? [:]
                 let end = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
@@ -261,6 +269,7 @@ final class Keyboard: ObservableObject {
                     let reach = hiding ? 0 : max(0, screen - end.minY)
                     if duration > 0 { self.duration = duration }
                     Keyboard.shown = reach > 0
+                    if reach == 0, Keyboard.fieldUp, self.height > 0 { Keyboard.held = true }
                     if reach == 0, Keyboard.held { return }
                     guard reach != self.height else { return }
                     withAnimation(Keyboard.curve(self.duration)) { self.height = reach }
