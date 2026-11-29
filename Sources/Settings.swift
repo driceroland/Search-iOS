@@ -35,9 +35,9 @@ struct Settings: View {
                     Toggle("Search suggestions", isOn: $prefs.engineSuggestions).tint(.green)
                 } footer: {
                     if prefs.engineSuggestions {
-                        Text("What you type is sent to \(prefs.engine.name(custom: prefs.customEngine)) as you type, so it can suggest searches. Never from private tabs.")
+                        Text("Suggestions come from \(prefs.engine.name(custom: prefs.customEngine)) as you type. Never in private tabs.")
                     } else {
-                        Text("Words typed in the field go to this search when they aren't an address. Nothing you type is sent anywhere until you press Go.")
+                        Text("Nothing you type leaves your iPhone until you press Go.")
                     }
                 }
 
@@ -46,8 +46,6 @@ struct Settings: View {
                     Toggle("Often visited", isOn: $prefs.startOften).tint(.green)
                 } header: {
                     Text("On New tab")
-                } footer: {
-                    Text("The sites shown above the field on a new tab. Off, a new tab is the field alone.")
                 }
 
                 Section {
@@ -56,7 +54,7 @@ struct Settings: View {
                     }
                     Toggle("Lock private tabs", isOn: $prefs.lockPrivate).tint(.green)
                 } footer: {
-                    Text("Tabs you haven't looked at for that long close by themselves; pinned tabs never do. Locked private tabs ask for Face ID when you come back to Search.")
+                    Text("Pinned tabs never close by themselves.")
                 }
 
                 Section {
@@ -65,7 +63,7 @@ struct Settings: View {
                             Shield.shared.apply(to: browser.tabs.map { $0.web.configuration.userContentController })
                         }
                 } footer: {
-                    Text("Third-party ad networks and trackers are stopped before they load. If a site breaks, hold the address and allow ads on that site alone.")
+                    Text("If a site breaks, hold the address to allow ads there.")
                 }
 
                 Section {
@@ -91,13 +89,13 @@ struct Settings: View {
                         askingErase = true
                     }
                 } footer: {
-                    Text("Your open tabs, pins, bookmarks, search engine and appearance, the same on your iPhone and your Mac, through your own iCloud. Encrypted end to end: nobody else, us included, can read it. Private tabs never.")
+                    Text("Tabs, pins, bookmarks and settings, end-to-end encrypted in your own iCloud. Never private tabs.")
                 }
 
                 Section {
                     Toggle("Handoff", isOn: $prefs.handoff).tint(.green)
                 } footer: {
-                    Text("The page you're on shows up on your Mac, and your Mac's page here, through Apple's Handoff: your own devices, nearby, on the same Apple Account. Private tabs never. Handoff itself keeps nothing.")
+                    Text("Pick up the page on your Mac, and the other way. Never private tabs.")
                 }
 
                 Section("Appearance") {
@@ -110,11 +108,13 @@ struct Settings: View {
                     .labelsHidden()
                 }
 
+                Section {
+                    Toggle("Reload button", isOn: $prefs.reloadButton).tint(.green)
+                }
+
                 if browser.roomy {
                     Section {
                         Toggle("Sidebar", isOn: $prefs.sidebar)
-                    } footer: {
-                        Text("The pins and the tabs beside the page, as on the Mac, while the screen is wide enough.")
                     }
                 }
 
@@ -126,14 +126,14 @@ struct Settings: View {
                         askingData = true
                     }
                 } footer: {
-                    Text("History, icons and site data live on this iPhone and nowhere else, even with sync on.")
+                    Text("History and site data stay on this iPhone, even with sync on.")
                 }
 
                 Section {
                     Link("Search is open source", destination: URL(string: "https://github.com/driceroland/Search-iOS")!)
                     LabeledContent("Version", value: Self.version)
                 } footer: {
-                    Text("By Office Commun. No telemetry, no analytics, no crash reports: the only things that leave your iPhone are the pages you ask for and their icons.")
+                    Text("By Office Commun. No telemetry, no analytics.")
                 }
             }
             .navigationTitle("Settings")

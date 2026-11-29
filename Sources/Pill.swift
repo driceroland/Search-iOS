@@ -42,6 +42,7 @@ struct Pill: View {
     /// Other devices instead of leaving its room to New tab.
     var others: (() -> Void)? = nil
 
+    @ObservedObject private var prefs = Prefs.shared
     private enum Axis { case none, walk, lift, ignored }
     @State private var axis: Axis = .none
     /// Where the glass of the three pieces is named, so that on iOS 26 the
@@ -258,27 +259,29 @@ struct Pill: View {
             }
         })
         .animation(Motion.quick, value: heading)
-        .animation(Motion.quick, value: tab.isBlank)
     }
 
     /// How much of Reload shows: on a page, the bar open and on the page
     /// (not over the tabs, not while a walk names another tab).
     private var reloadShown: CGFloat {
-        guard !tab.isBlank, heading == nil, !over else { return 0 }
+        guard prefs.reloadButton, !tab.isBlank, heading == nil, !over else { return 0 }
         return max(0, 1 - f * 2) * max(0, 1 - morph * 2)
     }
-    private let reloadRoom: CGFloat = 26
+    private let reloadRoom: CGFloat = 32
 
     /// Reload, inside the pill on its right (Stop while the page loads), as
     /// asked on TestFlight: from the menu it took two taps, and a page that
     /// takes every swipe (a map) has no pull to refresh.
     private var reload: some View {
         Image(systemName: tab.loading ? "xmark" : "arrow.clockwise")
+            .transaction { $0.animation = nil }
             .font(.scaled(14, weight: .medium))
             .foregroundStyle(.secondary)
-            .contentTransition(.symbolEffect(.replace))
             .frame(width: 40, height: Metrics.pill - (Metrics.pill - Metrics.pillFolded) * f)
             .contentShape(Rectangle())
+            // In from the edge, as far as the capsule's curve: at the very
+            // end it sat too far right in its box (Drice, 29 Nov).
+            .padding(.trailing, 6)
             .gesture(Tap {
                 Feel.tick()
                 if tab.loading { tab.stop() } else { tab.reload() }

@@ -1841,6 +1841,96 @@
     },
     "verge.com": {
       "shouldTranslate": false
+    },
+    "Suggestions come from %@ as you type. Never in private tabs.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les suggestions viennent de %@ pendant la saisie. Jamais en navigation privée."
+          }
+        }
+      }
+    },
+    "Nothing you type leaves your iPhone until you press Go.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien de ce que vous tapez ne quitte votre iPhone avant Go."
+          }
+        }
+      }
+    },
+    "Pinned tabs never close by themselves.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les onglets épinglés ne se ferment jamais seuls."
+          }
+        }
+      }
+    },
+    "If a site breaks, hold the address to allow ads there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si un site ne marche plus, maintenez l’adresse pour y autoriser les publicités."
+          }
+        }
+      }
+    },
+    "Tabs, pins, bookmarks and settings, end-to-end encrypted in your own iCloud. Never private tabs.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onglets, épingles, signets et réglages, chiffrés de bout en bout dans votre iCloud. Jamais les onglets privés."
+          }
+        }
+      }
+    },
+    "Pick up the page on your Mac, and the other way. Never private tabs.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprenez la page sur votre Mac, et inversement. Jamais les onglets privés."
+          }
+        }
+      }
+    },
+    "History and site data stay on this iPhone, even with sync on.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’historique et les données des sites restent sur cet iPhone, même avec la synchro."
+          }
+        }
+      }
+    },
+    "By Office Commun. No telemetry, no analytics.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par Office Commun. Aucune télémétrie, aucune statistique."
+          }
+        }
+      }
+    },
+    "Reload button": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Recharger"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

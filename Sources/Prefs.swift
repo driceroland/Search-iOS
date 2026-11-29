@@ -102,6 +102,12 @@ final class Prefs: ObservableObject {
         set { store.set(newValue, forKey: "search.custom.suggest") }
     }
 
+    /// Reload inside the pill, on its right. Off unless turned on in
+    /// Settings (Drice, 29 Nov): Reload stays in the held pill's menu.
+    @Published var reloadButton: Bool {
+        didSet { store.set(reloadButton, forKey: "pill.reload") }
+    }
+
     /// The ad blocker, on as on the Mac.
     @Published var shield: Bool {
         didSet { Shield.shared.enabled = shield }
@@ -196,6 +202,7 @@ final class Prefs: ObservableObject {
         autoClose = store.string(forKey: "tabs.autoclose").flatMap(AutoClose.init) ?? .never
         lockPrivate = store.object(forKey: "private.lock") as? Bool ?? true
         startBookmarks = store.object(forKey: "start.bookmarks") as? Bool ?? true
+        reloadButton = store.object(forKey: "pill.reload") as? Bool ?? false
         startOften = store.object(forKey: "start.often") as? Bool ?? true
         engineSuggestions = store.object(forKey: "search.suggest") as? Bool ?? true
         welcomed = store.bool(forKey: "welcomed")
