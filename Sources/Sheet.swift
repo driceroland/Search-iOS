@@ -864,7 +864,6 @@ struct Sheet: View {
         @ViewBuilder let content: () -> Content
 
         @State private var shift: CGFloat = 0
-        @State private var sideways: Bool?
         private let reach: CGFloat = 96
 
         var body: some View {
@@ -885,29 +884,26 @@ struct Sheet: View {
                     .foregroundStyle(abs(shift) > reach ? Palette.ink : Palette.muted)
                     .opacity(Double(min(1, abs(shift) / 40)))
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 12)
-                        .onChanged { value in
-                            if sideways == nil {
-                                sideways = abs(value.translation.width) > abs(value.translation.height) * 1.2
-                            }
-                            guard sideways == true else { return }
-                            let was = abs(shift) > reach
-                            shift = value.translation.width
-                            if was != (abs(shift) > reach) { Feel.tick() }
+                .gesture(SidePan { pan in
+                    let dx = pan.translation(in: pan.view).x
+                    switch pan.state {
+                    case .changed:
+                        let was = abs(shift) > reach
+                        shift = dx
+                        if was != (abs(shift) > reach) { Feel.tick() }
+                    case .ended:
+                        let landing = dx + pan.velocity(in: pan.view).x * 0.1
+                        if landing < -reach {
+                            close()
+                        } else if landing > reach {
+                            pin()
                         }
-                        .onEnded { value in
-                            defer { sideways = nil }
-                            guard sideways == true else { return }
-                            let landing = value.translation.width + value.velocity.width * 0.1
-                            if landing < -reach {
-                                close()
-                            } else if landing > reach {
-                                pin()
-                            }
-                            withAnimation(Motion.settle) { shift = 0 }
-                        }
-                )
+                        withAnimation(Motion.settle) { shift = 0 }
+                    case .cancelled, .failed:
+                        withAnimation(Motion.settle) { shift = 0 }
+                    default: break
+                    }
+                })
         }
     }
 
@@ -988,7 +984,6 @@ struct Sheet: View {
         var menu: () -> AnyView = { AnyView(EmptyView()) }
 
         @State private var shift: CGFloat = 0
-        @State private var sideways: Bool?
         @State private var gone = false
         private let reach: CGFloat = 90
 
@@ -1043,31 +1038,28 @@ struct Sheet: View {
             .offset(x: shift)
             .scaleEffect(gone ? 0.85 : 1)
             .opacity(gone ? 0 : 1)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 14)
-                    .onChanged { value in
-                        if sideways == nil {
-                            sideways = value.translation.width < 0
-                                && abs(value.translation.width) > abs(value.translation.height) * 1.3
-                        }
-                        guard sideways == true else { return }
-                        let was = -shift > reach
-                        // Free going left; a little give the other way.
-                        let x = value.translation.width
-                        shift = x < 0 ? x : x * 0.15
-                        if was != (-shift > reach) { Feel.tick() }
+            // Only a drag that sets off to the left is the card's: one going
+            // up or down is the grid's scroll.
+            .gesture(SidePan(begins: { $0.x < 0 && abs($0.x) > abs($0.y) * 1.3 }) { pan in
+                let x = pan.translation(in: pan.view).x
+                switch pan.state {
+                case .changed:
+                    let was = -shift > reach
+                    // Free going left; a little give the other way.
+                    shift = x < 0 ? x : x * 0.15
+                    if was != (-shift > reach) { Feel.tick() }
+                case .ended:
+                    let speed = pan.velocity(in: pan.view).x
+                    if x + speed * 0.15 < -reach {
+                        flyOff(to: -420, speed: speed)
+                    } else {
+                        withAnimation(Motion.bouncy) { shift = 0 }
                     }
-                    .onEnded { value in
-                        defer { sideways = nil }
-                        guard sideways == true else { return }
-                        let landing = value.translation.width + value.velocity.width * 0.15
-                        if landing < -reach {
-                            flyOff(to: -420, speed: value.velocity.width)
-                        } else {
-                            withAnimation(Motion.bouncy) { shift = 0 }
-                        }
-                    }
-            )
+                case .cancelled, .failed:
+                    withAnimation(Motion.bouncy) { shift = 0 }
+                default: break
+                }
+            })
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(live ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction(named: "Close Tab") { close() }

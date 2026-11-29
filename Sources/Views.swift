@@ -162,6 +162,39 @@ struct Pan: UIGestureRecognizerRepresentable {
     }
 }
 
+/// A pan that starts only when the finger sets off sideways, and lets the
+/// scroll view under it have every other drag. SwiftUI's DragGesture on a
+/// line inside a ScrollView keeps the scroll from starting at all (iOS 18).
+struct SidePan: UIGestureRecognizerRepresentable {
+    /// Which way it may set off, from the finger's first speed; sideways
+    /// either way unless told otherwise.
+    var begins: (CGPoint) -> Bool = { abs($0.x) > abs($0.y) * 1.2 }
+    let action: (UIPanGestureRecognizer) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Guard { Guard(begins: begins) }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        action(recognizer)
+    }
+
+    final class Guard: NSObject, UIGestureRecognizerDelegate {
+        let begins: (CGPoint) -> Bool
+        init(begins: @escaping (CGPoint) -> Bool) { self.begins = begins }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            return begins(pan.velocity(in: pan.view))
+        }
+    }
+}
+
 struct Tap: UIGestureRecognizerRepresentable {
     let action: () -> Void
 
