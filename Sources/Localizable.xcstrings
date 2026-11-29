@@ -1931,6 +1931,36 @@
           }
         }
       }
+    },
+    "Dark pages": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages sombres"
+          }
+        }
+      }
+    },
+    "Dark page": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page sombre"
+          }
+        }
+      }
+    },
+    "Dark pages: light sites go dark with Search.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages sombres : les sites clairs passent en sombre avec Search."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

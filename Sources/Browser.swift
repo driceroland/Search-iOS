@@ -111,6 +111,12 @@ final class Browser: NSObject, ObservableObject {
                 tab.icon = image
             }
         }
+        // Dark pages turned on or off, switched for a site, or Search
+        // turned light or dark (Dusk.swift): every open page follows.
+        Dusk.shared.$revision
+            .dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.redusk() } }
+            .store(in: &bag)
         // Whichever tab comes to the front loads, if it hasn't yet: one
         // brought back from yesterday, or a pin from another device.
         $activeID
@@ -852,6 +858,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         apply(Sites.shared.prefs(tab.address), to: tab)
         tab.readGround()
         tab.readEdge(force: false)
+        // A new page: what it measured is its own. Looked at once it has
+        // drawn something (Dusk.swift).
+        tab.duskNative = nil
+        tab.duskFrames = []
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak tab] in
+            if let self, let tab { self.duskLook(tab) }
+        }
     }
 
     /// The camera and the microphone: as decided for the site, or asked.
@@ -1005,6 +1018,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         else { return }
         if !tab.isPrivate { history.record(url, title: tab.title) }
         Favicons.shared.fetch(for: tab)
+        duskLook(tab)
         tab.readGround()
         // Again once the page is built: a page can set its own text size.
         apply(Sites.shared.prefs(url), to: tab)

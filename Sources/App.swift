@@ -17,15 +17,18 @@ struct SearchApp: App {
                 MockScreen(number: number)
             } else {
                 Shell(browser: browser)
+                    // The iPhone turned light or dark: pages follow (Dusk).
+                    .modifier(SchemeWatch())
             }
             #else
             Shell(browser: browser)
+                .modifier(SchemeWatch())
             #endif
         }
         .onChange(of: prefs.look, initial: true) { _, look in
             // The window may not be there yet on the first pass: once more after.
             look.apply()
-            DispatchQueue.main.async { look.apply() }
+            DispatchQueue.main.async { look.apply(); Dusk.shared.relook() }
         }
         .onChange(of: phase) { _, now in
             if now == .active { prefs.look.apply() }

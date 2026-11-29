@@ -258,6 +258,8 @@ extension Browser {
     func armHiding(_ web: WKWebView, for url: URL?) {
         let controller = web.configuration.userContentController
         Shield.shared.tune(controller, for: url?.host()?.lowercased())
+        // A site known to be light is dark from its first frame (Dusk.swift).
+        if let dusk = Dusk.shared.script(for: Dusk.host(of: url)) { controller.addUserScript(Dusk.userScript(dusk)) }
         let tab = tabs.first { $0.web === web }
         let css = (Sites.shared.prefs(url).allVeils + (tab.flatMap { passingVeils[$0.id] } ?? []))
             .map { Zap.rule($0.selector) }
@@ -769,6 +771,12 @@ struct SiteSheet: View {
                             Button { browser.zoom(tab, step: 1) } label: { Text("A").font(.scaled(19)) }
                         }
                         .buttonStyle(.plain)
+                    }
+                    if browser.canDusk(tab) {
+                        Toggle("Dark page", isOn: Binding(
+                            get: { tab.dusked },
+                            set: { browser.dusk($0, tab) }
+                        )).tint(.green)
                     }
                     if Shield.shared.enabled {
                         Toggle("Block ads", isOn: Binding(

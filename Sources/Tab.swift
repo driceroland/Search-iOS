@@ -91,7 +91,8 @@ final class Tab: NSObject, ObservableObject, Identifiable {
 
     /// Behind the clock: what the page shows at its top, else the colour it
     /// names for itself, else its background.
-    var behindClock: UIColor? { edge ?? tint ?? ground }
+    /// A darkened page's theme colour is still the site's light one.
+    var behindClock: UIColor? { edge ?? (dusked ? nil : tint) ?? ground }
 
     /// The colour of a Duo's rail beside the page: the page's own background,
     /// as Safari does there, steady as the page scrolls; not its top bar,
@@ -118,6 +119,14 @@ final class Tab: NSObject, ObservableObject, Identifiable {
         let reason: String
     }
     @Published var failure: Failure?
+
+    /// Darkened by Search, as its page last said (see Dusk.swift).
+    @Published var dusked = false
+    /// What the page measured: true, dark by itself; nil, not yet.
+    var duskNative: Bool?
+    /// Frames on the page that darken with it.
+    var duskFrames: [WKFrameInfo] = []
+    private let duskRelay = DuskRelay()
 
     /// The page's text size, 1 for the site's own.
     @Published var textZoom: Double = 1
@@ -187,6 +196,8 @@ final class Tab: NSObject, ObservableObject, Identifiable {
         web.scrollView.delegate = self
         web.isFindInteractionEnabled = true
         Shield.shared.protect(web.configuration.userContentController)
+        duskRelay.tab = self
+        web.configuration.userContentController.add(duskRelay, contentWorld: Dusk.world, name: DuskRelay.name)
         // Pull the page down past its top to load it again: our own, not
         // UIRefreshControl, which changes the scroll view's insets and
         // left the page under the clock once it was done.
@@ -317,8 +328,13 @@ final class Tab: NSObject, ObservableObject, Identifiable {
 
     private static let edgeScript = """
     (function(){
+      // Any colour as rgb(): a darkened page's are oklch() (Dusk.swift).
+      var pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      function rgb(c){ if (!c || /^rgba?\\(/.test(c)) return c;
+        pen.clearRect(0, 0, 1, 1); pen.fillStyle = 'rgba(0,0,0,0)'; pen.fillStyle = c; pen.fillRect(0, 0, 1, 1);
+        var d = pen.getImageData(0, 0, 1, 1).data; return 'rgba(' + d[0] + ',' + d[1] + ',' + d[2] + ',' + (d[3] / 255) + ')'; }
       function bg(e){ while (e && e.nodeType === 1) {
-        var c = getComputedStyle(e).backgroundColor;
+        var c = rgb(getComputedStyle(e).backgroundColor);
         var m = c && c.match(/rgba?\\(([^)]+)\\)/);
         if (m) { var p = m[1].split(','); if (p.length < 4 || parseFloat(p[3]) > 0.5) return c; }
         e = e.parentElement; } return null; }

@@ -110,6 +110,9 @@ struct Settings: View {
 
                 Section {
                     Toggle("Reload button", isOn: $prefs.reloadButton).tint(.green)
+                    Toggle("Dark pages", isOn: $prefs.darkPages).tint(.green)
+                } footer: {
+                    Text("Dark pages: light sites go dark with Search.")
                 }
 
                 if browser.roomy {

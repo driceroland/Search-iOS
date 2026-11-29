@@ -108,6 +108,12 @@ final class Prefs: ObservableObject {
         didSet { store.set(reloadButton, forKey: "pill.reload") }
     }
 
+    /// Light sites darkened while Search is dark (Dusk.swift). Off unless
+    /// asked for, as on the Mac.
+    @Published var darkPages: Bool {
+        didSet { Dusk.shared.on = darkPages }
+    }
+
     /// The ad blocker, on as on the Mac.
     @Published var shield: Bool {
         didSet { Shield.shared.enabled = shield }
@@ -203,6 +209,7 @@ final class Prefs: ObservableObject {
         lockPrivate = store.object(forKey: "private.lock") as? Bool ?? true
         startBookmarks = store.object(forKey: "start.bookmarks") as? Bool ?? true
         reloadButton = store.object(forKey: "pill.reload") as? Bool ?? false
+        darkPages = Dusk.shared.on
         startOften = store.object(forKey: "start.often") as? Bool ?? true
         engineSuggestions = store.object(forKey: "search.suggest") as? Bool ?? true
         welcomed = store.bool(forKey: "welcomed")
