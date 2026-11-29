@@ -215,7 +215,9 @@ struct Pill: View {
             .modifier(Handover(t: morph, leaving: false, shrink: 0.08))
             .accessibilityHidden(morph < 0.5)
         }
-        .padding(.horizontal, 14 - 4 * f)
+        // Room for Reload on the right, as much on the left, so the name
+        // stays in the middle.
+        .padding(.horizontal, 14 - 4 * f + reloadRoom * reloadShown)
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .background {
@@ -227,6 +229,13 @@ struct Pill: View {
                 .fixedSize()
                 .hidden()
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nameWidth = $0 }
+        }
+        // In the glass (outside it, the glass container drew over it and
+        // blurred it). Its tap is its own, deeper than the pill's (which
+        // would start typing); a drag that starts on it is still the bar's:
+        // the pan takes it and the tap fails.
+        .overlay(alignment: .trailing) {
+            if reloadShown > 0 { reload }
         }
         .glass(Capsule(), interactive: true, else: .clear)
         .background { if #unavailable(iOS 26.0) { Glass(shape: Capsule()) } }
@@ -249,6 +258,35 @@ struct Pill: View {
             }
         })
         .animation(Motion.quick, value: heading)
+        .animation(Motion.quick, value: tab.isBlank)
+    }
+
+    /// How much of Reload shows: on a page, the bar open and on the page
+    /// (not over the tabs, not while a walk names another tab).
+    private var reloadShown: CGFloat {
+        guard !tab.isBlank, heading == nil, !over else { return 0 }
+        return max(0, 1 - f * 2) * max(0, 1 - morph * 2)
+    }
+    private let reloadRoom: CGFloat = 26
+
+    /// Reload, inside the pill on its right (Stop while the page loads), as
+    /// asked on TestFlight: from the menu it took two taps, and a page that
+    /// takes every swipe (a map) has no pull to refresh.
+    private var reload: some View {
+        Image(systemName: tab.loading ? "xmark" : "arrow.clockwise")
+            .font(.scaled(14, weight: .medium))
+            .foregroundStyle(.secondary)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 40, height: Metrics.pill - (Metrics.pill - Metrics.pillFolded) * f)
+            .contentShape(Rectangle())
+            .gesture(Tap {
+                Feel.tick()
+                if tab.loading { tab.stop() } else { tab.reload() }
+            })
+            .opacity(Double(reloadShown))
+            .allowsHitTesting(reloadShown > 0.5)
+            .accessibilityLabel(tab.loading ? "Stop" : "Reload")
+            .accessibilityAddTraits(.isButton)
     }
 
     /// A round glass button either side of the pill: Back on the left, as in
@@ -415,6 +453,9 @@ struct Held: View {
         // A phone's width at most: across a Duo's whole screen the rows
         // were a long way from their words.
         .frame(maxWidth: 440)
+        // A row's grey under a finger kept square corners past the menu's
+        // round ones (Close Tab, last, showed it: TestFlight, 28 Nov).
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .glass(RoundedRectangle(cornerRadius: 26, style: .continuous), solid: 0.82)
         .modifier(Edge(radius: 26))
         .padding(.horizontal, 16)

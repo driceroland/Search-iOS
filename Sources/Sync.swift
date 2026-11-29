@@ -297,7 +297,10 @@ final class Sync: NSObject, ObservableObject {
     /// on the Mac); on, the chosen space's come back.
     func syncPins(_ on: Bool) {
         Prefs.shared.syncPins = on
-        if on { choose(space: pinSpace) } else { browser?.adopt(pins: []) }
+        // Off: the Mac's pins leave this iPhone, tabs and all. They used to
+        // stay as loose tabs, which looked as if the switch did nothing
+        // (TestFlight, 29 Nov).
+        if on { choose(space: pinSpace) } else { browser?.adopt(pins: [], dropping: true) }
     }
 
     func choose(space: UUID) {
@@ -829,7 +832,9 @@ extension Browser {
     }
 
     /// Pins from iCloud: the same ones, in the same order, here.
-    func adopt(pins defs: [PinDef]) {
+    /// `dropping`: pins that go close their tabs (Pins from the Mac turned
+    /// off) instead of leaving them as tabs (a pin taken off on the Mac).
+    func adopt(pins defs: [PinDef], dropping: Bool = false) {
         objectWillChange.send()
         var kept: [Tab] = []
         var pinned = tabs.filter { $0.pin != nil }
@@ -856,13 +861,17 @@ extension Browser {
                 kept.append(tab)
             }
         }
-        // Pins gone elsewhere: their tabs stay, unpinned.
-        for tab in pinned { tab.pin = nil; tab.pinID = nil; tab.pinHome = nil; tab.pinName = nil }
+        // Pins gone elsewhere: their tabs stay, unpinned; dropped, they go.
+        if !dropping {
+            for tab in pinned { tab.pin = nil; tab.pinID = nil; tab.pinHome = nil; tab.pinName = nil }
+        }
         let loose = tabs.filter { $0.pin == nil && !kept.contains($0) }
         let next = kept + loose
         if next.map(\.id) != tabs.map(\.id) || !pinned.isEmpty {
             setTabs(next)
         }
+        // Nothing left: one empty tab, quietly (Settings is still up).
+        if tabs.isEmpty { let fresh = Tab(); bring(fresh); setTabs([fresh]) }
         remember()
     }
 }
