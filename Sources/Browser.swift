@@ -355,9 +355,12 @@ final class Browser: NSObject, ObservableObject {
             tab.pinID = nil
             tab.pinHome = nil
             tab.pinName = nil
+            // The last one, by hand: the only empty list iCloud may get.
+            if !tabs.contains(where: { $0.pin != nil }) { Sync.shared.pinsClearedByHand = true }
             remember()
             return
         }
+        Sync.shared.pinsClearedByHand = false
         let host = tab.address.map { Address.host($0) } ?? ""
         tab.pinID = UUID()
         tab.pinHome = tab.address

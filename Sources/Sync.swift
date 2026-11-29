@@ -253,6 +253,20 @@ final class Sync: NSObject, ObservableObject {
         let key = "pins.\(pinSpace)"
         let last = meta.values[key]
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+        // Never an empty list over one that isn't, unless the last pin was
+        // taken off here by hand: a phone whose tabs came back empty (a
+        // session that didn't read, a fresh start) while iCloud still had
+        // the space's pins sent [] up, stamped newer, and the Mac emptied
+        // that space (#1764). The pins iCloud has come back here instead.
+        if defs.isEmpty, !last.isEmpty {
+            guard pinsClearedByHand else {
+                if let data = meta.values[key], let kept = try? JSONDecoder().decode([PinDef].self, from: data), !kept.isEmpty {
+                    browser?.adopt(pins: kept)
+                }
+                return
+            }
+        }
+        pinsClearedByHand = false
         let merged: [[String: Any]] = defs.map { def in
             var entry = last.first { ($0["id"] as? String)?.uppercased() == def.id.uuidString } ?? [:]
             entry["id"] = def.id.uuidString
@@ -276,6 +290,13 @@ final class Sync: NSObject, ObservableObject {
         meta.at[key] = Date()
         save()
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(Sync.record(key))])
+    }
+
+    /// The last pin was taken off by hand here, since the pins last went
+    /// up: the one way an empty list may go (see putPins).
+    /// Kept across a quit: the list goes up a second after the unpin.
+    var pinsClearedByHand = Store.settings.bool(forKey: "sync.pinsCleared") {
+        didSet { if pinsClearedByHand != oldValue { Store.settings.set(pinsClearedByHand, forKey: "sync.pinsCleared") } }
     }
 
     /// The space whose pins this iPhone shows.
