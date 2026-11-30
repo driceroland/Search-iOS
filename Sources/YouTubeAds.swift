@@ -33,8 +33,9 @@ import WebKit
 //
 // What the page-world script can reach, for Security: only the page's own
 // JSON.parse, Response.prototype.json, fetch, XMLHttpRequest's open and
-// send, navigator.sendBeacon and two window properties
-// (ytInitialPlayerResponse, ytInitialData), all of which the page itself can
+// send, navigator.sendBeacon, three window properties
+// (ytInitialPlayerResponse, ytInitialData, and ytcfg, whose set() it wraps
+// to turn one experiment flag off), all of which the page itself can
 // already rewrite, and the player's own loadVideoById, which the page calls
 // itself whenever a video is opened. It carries no handler, no message, no
 // Search name or global, sends nothing anywhere (the requests it answers are
@@ -45,9 +46,12 @@ import WebKit
 //
 // A second script, in Search's own world (pages can't see it), is the
 // fallback when an ad plays all the same: while YouTube's player says
-// `ad-showing`, the video is muted and played at 16×, and its sound and speed
-// are put back the moment the ad is over. It never seeks: an ad stitched into
-// the video itself would make a jump to "the end" the end of the video.
+// `ad-showing`, the video is muted, and its sound is put back the moment the
+// ad is over. It no longer speeds the ad up: the player times each pre-roll
+// and calls one that plays in under 40% of its length a blocker (the n.k_
+// check in base.js), which at 16× it always was. It never seeks either: an
+// ad stitched into the video itself would make a jump to "the end" the end
+// of the video.
 //
 // YouTube also tests, on every watch page, whether a blocker is there: did
 // static.doubleclick.net's ad_status.js run (it sets google_ad_status), did
@@ -138,14 +142,23 @@ enum YouTubeAds {
               enumerable: true, configurable: true
             });
           }
+          // The video an answer is for, if it says; never a live one, whose
+          // start a reload would move.
+          function videoOf(o) {
+            var d = plain(o) && o.videoDetails;
+            if (!plain(d) || d.isLive === true || d.isLiveContent === true) return null;
+            return typeof d.videoId === 'string' ? d.videoId : null;
+          }
           function one(o) {
             if (!plain(o)) return;
-            strip(o);
+            var cut = strip(o), id = videoOf(o);
             if (youtubes(o)) hold(o);
             if (apply(owns, o, ['playerResponse']) && plain(o.playerResponse)) {
-              strip(o.playerResponse);
+              if (strip(o.playerResponse)) cut = true;
+              id = id || videoOf(o.playerResponse);
               if (youtubes(o.playerResponse)) hold(o.playerResponse);
             }
+            if (cut && id) later(id);
           }
           // Whatever happens in here, the page gets back what it asked for.
           function prune(value) {
@@ -225,6 +238,53 @@ enum YouTubeAds {
               } }).sendBeacon;
             }
           } catch (e) {}
+          // YouTube's player can be told, by an experiment flag, to count
+          // a pre-roll the server streams (SABR) as a blocker when the
+          // player's data has no pre-roll in its schedule — which is what
+          // taking the schedule out above leaves (b485e332 base.js: the
+          // m.p_ check under html5_enable_t1_enf_on_sabr). The flag is
+          // turned off where YouTube's own config holds it, so the player
+          // skips that check rather than failing it. Nothing else in the
+          // config is touched.
+          var sabr = 'html5_enable_t1_enf_on_sabr';
+          function quiet(d) {
+            try {
+              var configs = plain(d) && d.WEB_PLAYER_CONTEXT_CONFIGS;
+              if (plain(configs)) {
+                for (var k in configs) {
+                  var c = configs[k];
+                  if (plain(c) && typeof c.serializedExperimentFlags === 'string' && c.serializedExperimentFlags.indexOf(sabr + '=true') >= 0)
+                    c.serializedExperimentFlags = c.serializedExperimentFlags.split(sabr + '=true').join(sabr + '=false');
+                }
+              }
+              var flags = plain(d) && d.EXPERIMENT_FLAGS;
+              if (plain(flags) && flags[sabr] === true) flags[sabr] = false;
+            } catch (e) {}
+          }
+          // The page's `var ytcfg = {d, get, set}` goes through this setter;
+          // its set() is wrapped so each value set is looked at once set.
+          try {
+            if (!apply(owns, window, ['ytcfg'])) {
+              var cfg;
+              define(window, 'ytcfg', {
+                get: function () { return cfg; },
+                set: function (value) {
+                  cfg = value;
+                  try {
+                    if (plain(value) && typeof value.set === 'function' && typeof value.d === 'function') {
+                      var set = value.set, d = value.d;
+                      value.set = ({ set() {
+                        var result = apply(set, this, arguments);
+                        try { quiet(apply(d, value, [])); } catch (e) {}
+                        return result;
+                      } }).set;
+                    }
+                  } catch (e) {}
+                },
+                enumerable: true, configurable: true
+              });
+            }
+          } catch (e) {}
           // The first page's data is a script's `var ytInitial… = {…}`: a
           // setter already there is what that assignment goes through.
           var cutFirst = false;
@@ -244,8 +304,11 @@ enum YouTubeAds {
               });
             } catch (e) {}
           });
-          // The first video, held at 0:00 for its missing pre-roll, started
-          // again by the player itself: once, and only that video.
+          // A watch page's video, held at 0:00 for its missing pre-roll,
+          // started again by the player itself: once per video, and not
+          // again for a minute (when, and which video, it last was).
+          var kicked = Object.create(null), watching = Object.create(null);
+          function kickedLately(id) { return kicked[id] && Date.now() - kicked[id] < 60000; }
           function seconds(t) {
             if (!t) return 0;
             if (/^\\d+$/.test(t)) return +t;
@@ -261,12 +324,13 @@ enum YouTubeAds {
                 var at = seconds(query.get('t') || query.get('start')), href = location.href;
                 var until = Date.now() + 10000;
                 (function look() {
-                  if (location.href !== href || Date.now() > until) return;
+                  if (location.href !== href || Date.now() > until || kickedLately(id)) return;
                   var player = document.getElementById('movie_player');
                   if (player && typeof player.loadVideoById === 'function') {
                     // Already playing: nothing held.
                     var video = player.querySelector('video');
                     if (video && !video.paused && video.currentTime > 0) return;
+                    kicked[id] = Date.now();
                     try { player.loadVideoById(id, at); } catch (e) {}
                     return;
                   }
@@ -275,12 +339,59 @@ enum YouTubeAds {
               } catch (e) {}
             }, { once: true });
           } catch (e) {}
+          // The videos opened inside the page after the first: a video
+          // clicked in the results, beside a video or on the home page. The
+          // player asks /youtubei/v1/player for it, and its pre-roll taken
+          // out of that answer, the stream still holds the video for the
+          // ad's length, 5 seconds to well past 20, black with a spinner
+          // (idea 1487). Once the page is that video's watch page and the
+          // player has it, a video still not playing is started again the
+          // same way. Within 15 seconds of the answer, and a video started
+          // again isn't for a minute: the player's own second answer for it
+          // is left alone.
+          function later(id) {
+            if (kickedLately(id) || watching[id]) return;
+            // Shorts and the next video fetched ahead never get a watch page.
+            if (location.pathname.indexOf('/shorts') === 0) return;
+            if (Object.keys(watching).length >= 3) return;
+            watching[id] = true;
+            var until = Date.now() + 15000, since = 0;
+            (function look() {
+              try {
+                if (kickedLately(id) || Date.now() > until) { delete watching[id]; return; }
+                var query = new URLSearchParams(location.search);
+                var player = document.getElementById('movie_player');
+                var data = player && typeof player.getVideoData === 'function' ? player.getVideoData() : null;
+                if (location.pathname === '/watch' && query.get('v') === id && data && data.video_id === id
+                    && typeof player.loadVideoById === 'function') {
+                  if (query.get('list') || location.hostname.indexOf('music.') === 0) { delete watching[id]; return; }
+                  var video = player.querySelector('video');
+                  // Playing this video: nothing held.
+                  if (video && !video.paused && video.readyState >= 2 && video.currentTime > 0) { delete watching[id]; return; }
+                  // A video starts within a second of the player having it;
+                  // one held stays black for 5 or more. Only one still not
+                  // playing a second after the player has it is started again, at
+                  // the page's own t if it has one, else where YouTube
+                  // would start it.
+                  if (!since) since = Date.now();
+                  if (Date.now() - since >= 1000) {
+                    delete watching[id];
+                    kicked[id] = Date.now();
+                    var t = query.get('t') || query.get('start');
+                    if (t) player.loadVideoById(id, seconds(t)); else player.loadVideoById({ videoId: id });
+                    return;
+                  }
+                }
+              } catch (e) {}
+              setTimeout(look, 100);
+            })();
+          }
         })();
         """
     }
 
-    /// In Search's world: an ad that plays all the same goes by muted and
-    /// fast, and the video comes back as it was.
+    /// In Search's world: an ad that plays all the same goes by muted, at
+    /// its own speed, and the video's sound comes back as it was.
     static func skipper(hosts: [String]) -> String {
         """
         (function () {
@@ -296,14 +407,11 @@ enum YouTubeAds {
             try {
               if (ad) {
                 if (!was) {
-                  was = { muted: video.muted, rate: video.playbackRate };
-                  held.set(video, was);
+                  held.set(video, { muted: video.muted });
                   video.muted = true;
                 }
-                if (video.playbackRate !== 16) video.playbackRate = 16;
               } else if (was) {
                 held.delete(video);
-                video.playbackRate = was.rate;
                 video.muted = was.muted;
               }
             } catch (e) {}
