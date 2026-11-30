@@ -35,6 +35,10 @@ struct Pill: View {
     var newTab: () -> Void = {}
     /// New tab makes a private one: the private side of the tabs shows.
     var newPrivate = false
+    /// A new tab of the given kind, private or not: what holding Tabs on a
+    /// page, or New tab over the tabs, opens without a trip to the switch
+    /// at the top of the tabs.
+    var newKind: (Bool) -> Void = { _ in }
     /// The Duo's column beside the camera, where Back and Tabs stand.
     var rail = Rail()
     var bookmarks: () -> Void = {}
@@ -161,6 +165,7 @@ struct Pill: View {
                 if over { others() } else { tabs() }
             }
             .accessibilityValue(Text(morph > 0.5 ? "" : "\(count)"))
+            .modifier(HoldForOther(on: !over, privately: other, open: newKind))
         } else if morph < 0.62 {
             side("square.on.square", "Tabs") {
                 if over { newTab() } else { tabs() }
@@ -168,8 +173,15 @@ struct Pill: View {
             .opacity(Double(max(0, 1 - morph * 1.6)))
             .scaleEffect(1 - 0.25 * morph)
             .accessibilityValue(Text("\(count)"))
+            .modifier(HoldForOther(on: true, privately: other, open: newKind))
         }
     }
+
+    /// The other kind of new tab, held for: private from an ordinary page
+    /// or the ordinary tabs, ordinary from a private one, as Safari's
+    /// Tabs menu offers. Asked for on TestFlight: the switch at the top of
+    /// the tabs was a long way from the thumb.
+    private var other: Bool { over ? !newPrivate : !tab.isPrivate }
 
     private var address: some View {
         let height = Metrics.pill - (Metrics.pill - Metrics.pillFolded) * f
@@ -249,6 +261,9 @@ struct Pill: View {
         // gives it back: the words travel with the capsule, not after it.
         .matchedGeometryEffect(id: "pill", in: space, isSource: source)
         .contentShape(Capsule())
+        // Over the tabs it's New tab: held, the other kind (the bar's own
+        // hold, the page's menu, is for a page only).
+        .modifier(HoldForOther(on: over, privately: other, open: newKind))
         .gesture(Tap {
             if over {
                 newTab()
@@ -413,6 +428,26 @@ extension View {
         } else {
             background(fallback, in: shape)
         }
+    }
+}
+
+/// Held, a new tab of the other kind; for VoiceOver, the same as an action.
+/// Off, its hold is switched off, so the bar's own (the page's menu) has it.
+private struct HoldForOther: ViewModifier {
+    let on: Bool
+    let privately: Bool
+    let open: (Bool) -> Void
+
+    // Always the same view, switched on and off: put in and taken out, the
+    // pill would be a new view each time the tabs came up.
+    func body(content: Content) -> some View {
+        content
+            .gesture(Hold(enabled: on) { Feel.nudge(); open(privately) })
+            .accessibilityActions {
+                if on {
+                    Button(privately ? "New private tab" : "New tab") { open(privately) }
+                }
+            }
     }
 }
 

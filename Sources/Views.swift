@@ -208,12 +208,19 @@ struct Tap: UIGestureRecognizerRepresentable {
 }
 
 struct Hold: UIGestureRecognizerRepresentable {
+    /// Off, it lets the hold through to a hold further out.
+    var enabled = true
     let action: () -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let hold = UILongPressGestureRecognizer()
         hold.minimumPressDuration = 0.35
+        hold.isEnabled = enabled
         return hold
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.isEnabled = enabled
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
