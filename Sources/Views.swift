@@ -270,7 +270,25 @@ final class Keyboard: ObservableObject {
                     if duration > 0 { self.duration = duration }
                     Keyboard.shown = reach > 0
                     if reach == 0, Keyboard.fieldUp, self.height > 0 { Keyboard.held = true }
-                    if reach == 0, Keyboard.held { return }
+                    // Kept only while something still has the typing: a tile's
+                    // menu takes the keyboard but leaves the field first
+                    // responder. The keyboard put away by its own key takes the
+                    // typing with it (a moment after its will-hide notice, so
+                    // the did- notices settle it), and the field comes down with
+                    // it (#23: it stayed up until tapped).
+                    if reach == 0, Keyboard.held {
+                        if Keyboard.typing() {
+                            // Asked again once the resign is through, so the
+                            // field leaves with the keyboard, not after it.
+                            DispatchQueue.main.async { [weak self] in
+                                guard let self, Keyboard.held, !Keyboard.typing() else { return }
+                                Keyboard.held = false
+                                withAnimation(Keyboard.curve(self.duration)) { self.height = 0 }
+                            }
+                            return
+                        }
+                        Keyboard.held = false
+                    }
                     guard reach != self.height else { return }
                     withAnimation(Keyboard.curve(self.duration)) { self.height = reach }
                 }
@@ -285,6 +303,14 @@ final class Keyboard: ObservableObject {
         })
     }
 
+    /// Whether a text field or text view in the app is first responder now.
+    static func typing() -> Bool {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows where window.firstResponderTextInput() { return true }
+        }
+        return false
+    }
+
     /// The keyboard's own curve (UIKit's private curve 7), as SwiftUI can
     /// say it.
     static func curve(_ duration: Double) -> Animation {
@@ -292,4 +318,13 @@ final class Keyboard: ObservableObject {
     }
 
     var curve: Animation { Keyboard.curve(duration) }
+}
+
+
+private extension UIView {
+    /// This view or one inside it is a text input that is first responder.
+    func firstResponderTextInput() -> Bool {
+        if isFirstResponder, self is UITextInput { return true }
+        return subviews.contains { $0.firstResponderTextInput() }
+    }
 }
