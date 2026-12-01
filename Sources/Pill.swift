@@ -480,79 +480,166 @@ struct Held: View {
     private var zoom: Double { tab.textZoom }
 
     var body: some View {
-        // Whole when it fits; scrolling, Back first, on a screen too short
-        // for every row (an open Duo is 669 points high).
+        // Whole when it fits; scrolling, the address first, on a screen too
+        // short for all of it (an open Duo is 669 points high).
         ViewThatFits(in: .vertical) {
-            rows
-            ScrollView { rows }
+            panel
+            ScrollView { panel }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
         }
         // A phone's width at most: across a Duo's whole screen the rows
         // were a long way from their words.
         .frame(maxWidth: 440)
-        // A row's grey under a finger kept square corners past the menu's
-        // round ones (Close Tab, last, showed it: TestFlight, 28 Nov).
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .glass(RoundedRectangle(cornerRadius: 26, style: .continuous), solid: 0.82)
-        .modifier(Edge(radius: 26))
-        .padding(.horizontal, 16)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .glass(RoundedRectangle(cornerRadius: 30, style: .continuous), solid: 0.55)
+        .modifier(Edge(radius: 30))
+        .padding(.horizontal, 12)
     }
 
-    private var rows: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                arrow("chevron.left", enabled: tab.canGoBack, list: tab.web.backForwardList.backList.reversed()) { tab.back() }
-                arrow("chevron.right", enabled: tab.canGoForward, list: tab.web.backForwardList.forwardList) { tab.forward() }
+    /// One big pane of glass, as Lens has it (Krishna, 30 Nov): the address
+    /// and its four moves on top, four big buttons, the page's tools, then
+    /// the site and the tab.
+    private var panel: some View {
+        VStack(spacing: 10) {
+            addressCard
+            HStack(spacing: 10) {
+                tile("square.and.arrow.up", "Share", enabled: !tab.isBlank) { browser.share(tab) }
+                tile(tab.pin != nil ? "pin.fill" : "pin", tab.pin != nil ? "Unpin" : "Pin") { browser.pin(tab) }
+                bookmarkTile
+                tile("text.magnifyingglass", "Find") { browser.find(tab) }
             }
+            card {
+                item("doc.plaintext", tab.reading ? "Leave Reader" : "Reader") { browser.read(tab) }
+                if !tab.isBlank {
+                    line
+                    item("eye.slash", "Hide Elements") { browser.zap(tab) }
+                    line
+                    sizes
+                }
+                if UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs {
+                    line
+                    item("doc.on.clipboard", "Paste and go") { browser.pasteAndGo() }
+                }
+                if browser.roomy, !Prefs.shared.sidebar {
+                    line
+                    item("sidebar.left", "Show Sidebar") { Prefs.shared.sidebar = true }
+                }
+            }
+            card {
+                if !tab.isBlank {
+                    item("slider.horizontal.3", "Site settings") { browser.siteSheet = true }
+                    line
+                }
+                item("xmark", "Close Tab") { browser.close(tab) }
+            }
+        }
+        .padding(10)
+    }
+
+    /// The page's address, its icon and its title; under them Back,
+    /// Forward, Copy and Reload. A tap on the address opens the field.
+    private var addressCard: some View {
+        card {
+            Button {
+                Feel.tick()
+                done()
+                browser.edit()
+            } label: {
+                HStack(spacing: 12) {
+                    SiteIcon(url: tab.address, size: 28)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(tab.address.map { Address.host($0) } ?? String(localized: "New Tab"))
+                            .font(.scaled(15.5, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
+                        if !tab.title.isEmpty {
+                            Text(tab.title)
+                                .font(.scaled(13))
+                                .foregroundStyle(Palette.muted)
+                        }
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 58)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(Pressed())
+            .accessibilityHint("Edit the address")
             Rectangle().fill(Palette.hairline).frame(height: 1)
             HStack(spacing: 0) {
-                half("doc.on.doc", "Copy address", enabled: !tab.isBlank) { browser.copyAddress(tab) }
-                Rectangle().fill(Palette.hairline).frame(width: 1, height: 26)
-                half("doc.on.clipboard", "Paste and go", enabled: UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs) {
-                    browser.pasteAndGo()
+                arrow("chevron.left", label: "Back", enabled: tab.canGoBack, list: tab.web.backForwardList.backList.reversed()) { tab.back() }
+                arrow("chevron.right", label: "Forward", enabled: tab.canGoForward, list: tab.web.backForwardList.forwardList) { tab.forward() }
+                small("doc.on.doc", "Copy address", enabled: !tab.isBlank) { browser.copyAddress(tab) }
+                small(tab.loading ? "xmark" : "arrow.clockwise", tab.loading ? "Stop" : "Reload", enabled: !tab.isBlank) {
+                    tab.loading ? tab.stop() : tab.reload()
                 }
             }
-            line
-            if !tab.isBlank {
-                sizes
-                line
-            }
-            item(tab.loading ? "xmark" : "arrow.clockwise", tab.loading ? "Stop" : "Reload") {
-                tab.loading ? tab.stop() : tab.reload()
-            }
-            line
-            item("square.and.arrow.up", "Share") { browser.share(tab) }
-            line
-            item("text.magnifyingglass", "Find on page") { browser.find(tab) }
-            line
-            item("doc.plaintext", tab.reading ? "Leave Reader" : "Reader") { browser.read(tab) }
-            if !tab.isBlank {
-                line
-                item("eye.slash", "Hide Elements") { browser.zap(tab) }
-                line
-                item("slider.horizontal.3", "This site") { browser.siteSheet = true }
-            }
-            line
-            item(tab.pin != nil ? "pin.slash" : "pin", tab.pin != nil ? "Unpin" : "Pin") { browser.pin(tab) }
-            if let url = tab.address, !tab.isPrivate {
-                line
-                if bookmarks.contains(url) {
-                    item("book.fill", "In Bookmarks") { browser.showingBookmarks = true }
-                } else {
-                    item("book", "Add to Bookmarks") {
-                        Bookmarks.shared.add(url, title: tab.title)
-                        browser.say(String(localized: "Added to Bookmarks"))
-                    }
-                }
-            }
-            if browser.roomy, !Prefs.shared.sidebar {
-                line
-                item("sidebar.left", "Show Sidebar") { Prefs.shared.sidebar = true }
-            }
-            line
-            item("xmark", "Close Tab") { browser.close(tab) }
         }
+    }
+
+    @ViewBuilder private var bookmarkTile: some View {
+        if let url = tab.address, !tab.isPrivate {
+            if bookmarks.contains(url) {
+                tile("book.fill", "Bookmarked") { browser.showingBookmarks = true }
+            } else {
+                tile("book", "Bookmark") {
+                    Bookmarks.shared.add(url, title: tab.title)
+                    browser.say(String(localized: "Added to Bookmarks"))
+                }
+            }
+        } else {
+            tile("book", "Bookmark", enabled: false) {}
+        }
+    }
+
+    /// A group of rows on the glass, a shade lighter than it.
+    private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(spacing: 0) { content() }
+            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// One of the four big buttons: its icon over its name.
+    private func tile(_ symbol: String, _ title: LocalizedStringKey, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button {
+            Feel.tick()
+            action()
+            done()
+        } label: {
+            VStack(spacing: 7) {
+                Image(systemName: symbol).font(.scaled(19)).frame(height: 24)
+                Text(title).font(.scaled(12.5)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(enabled ? Palette.ink : Palette.off)
+            .frame(maxWidth: .infinity)
+            .frame(height: 72)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressed())
+        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .disabled(!enabled)
+    }
+
+    /// Copy or Reload, beside Back and Forward.
+    private func small(_ symbol: String, _ title: LocalizedStringKey, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            Feel.tick()
+            action()
+            done()
+        } label: {
+            Image(systemName: symbol)
+                .font(.scaled(16, weight: .medium))
+                .foregroundStyle(enabled ? Palette.ink : Palette.off)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressed())
+        .disabled(!enabled)
+        .accessibilityLabel(title)
     }
 
     private var line: some View {
@@ -563,13 +650,20 @@ struct Held: View {
     /// goes back to 100 %. Kept for the site.
     private var sizes: some View {
         HStack(spacing: 0) {
+            Image(systemName: "textformat.size")
+                .font(.scaled(16))
+                .frame(width: 22)
+                .padding(.leading, 18)
+            Text("Text size").font(.scaled(16)).padding(.leading, 14).lineLimit(1)
+            Spacer(minLength: 8)
             Button {
                 Feel.tick()
                 browser.zoom(tab, step: -1)
             } label: {
-                Text("A").font(.scaled(13)).frame(maxWidth: .infinity).frame(height: 46).contentShape(Rectangle())
+                Text("A").font(.scaled(13)).frame(width: 40, height: 46).contentShape(Rectangle())
             }
             .buttonStyle(Pressed())
+            .accessibilityLabel("Smaller")
             Button {
                 Feel.tick()
                 browser.zoom(tab, step: 0)
@@ -578,24 +672,25 @@ struct Held: View {
                     .font(.scaled(14))
                     .monospacedDigit()
                     .foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity).frame(height: 46).contentShape(Rectangle())
+                    .frame(width: 58, height: 46).contentShape(Rectangle())
             }
             .buttonStyle(Pressed())
             Button {
                 Feel.tick()
                 browser.zoom(tab, step: 1)
             } label: {
-                Text("A").font(.scaled(19)).frame(maxWidth: .infinity).frame(height: 46).contentShape(Rectangle())
+                Text("A").font(.scaled(19)).frame(width: 40, height: 46).contentShape(Rectangle())
             }
             .buttonStyle(Pressed())
+            .accessibilityLabel("Larger")
+            .padding(.trailing, 8)
         }
         .foregroundStyle(Palette.ink)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Text size")
     }
 
     /// Back or forward; held, every page that way.
-    private func arrow(_ name: String, enabled: Bool, list: [WKBackForwardListItem], action: @escaping () -> Void) -> some View {
+    private func arrow(_ name: String, label: LocalizedStringKey, enabled: Bool, list: [WKBackForwardListItem], action: @escaping () -> Void) -> some View {
         Button {
             Feel.tick()
             action()
@@ -605,11 +700,12 @@ struct Held: View {
                 .font(.scaled(17, weight: .medium))
                 .foregroundStyle(enabled ? Palette.ink : Palette.off)
                 .frame(maxWidth: .infinity)
-                .frame(height: 52)
+                .frame(height: 48)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pressed())
         .disabled(!enabled)
+        .accessibilityLabel(label)
         .contextMenu {
             ForEach(Array(list.prefix(20).enumerated()), id: \.offset) { _, item in
                 Button {
@@ -620,25 +716,6 @@ struct Held: View {
                 }
             }
         }
-    }
-
-    private func half(_ symbol: String, _ title: LocalizedStringKey, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            Feel.tick()
-            action()
-            done()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.scaled(14))
-                Text(title).font(.scaled(14.5)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(enabled ? Palette.ink : Palette.off)
-            .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(Pressed())
-        .disabled(!enabled)
     }
 
     private func item(_ symbol: String, _ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
