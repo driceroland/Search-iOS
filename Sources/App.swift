@@ -208,6 +208,7 @@ struct ContentView: View {
                         over: browser.showingTabs,
                         newTab: { Feel.tick(); browser.newTab(private: browser.privateView) },
                         newPrivate: browser.privateView,
+                        newKind: { browser.newTab(private: $0) },
                         rail: browser.rail,
                         // Back stands up the rail, under the clock, where a
                         // thumb reaches it as in Safari.
