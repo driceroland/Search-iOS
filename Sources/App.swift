@@ -287,15 +287,24 @@ struct ContentView: View {
                 }
 
                 if let words = browser.toast {
-                    Text(words)
-                        .font(.scaled(13))
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 9)
-                        .background(Glass(shape: Capsule()))
-                        .padding(.bottom, Metrics.pill + 22)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .allowsHitTesting(false)
+                    let offers = browser.toastAction != nil
+                    HStack(spacing: 10) {
+                        Text(words)
+                        if offers {
+                            Text("Open").fontWeight(.semibold)
+                        }
+                    }
+                    .font(.scaled(13))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 9)
+                    .background(Glass(shape: Capsule()))
+                    .contentShape(Capsule())
+                    .onTapGesture { browser.takeToast() }
+                    .accessibilityAddTraits(offers ? .isButton : [])
+                    .padding(.bottom, Metrics.pill + 22)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(offers)
                 }
             }
             // The whole width, the camera's column included: what sits in

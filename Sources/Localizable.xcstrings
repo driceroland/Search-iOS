@@ -2091,6 +2091,26 @@
           }
         }
       }
+    },
+    "Open": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir"
+          }
+        }
+      }
+    },
+    "Pop-up blocked": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fenêtre bloquée"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -87,6 +87,8 @@ final class Browser: NSObject, ObservableObject {
     @Published private(set) var refusals = 0
     /// A word over the pill, and gone: the Mac's toasts.
     @Published private(set) var toast: String?
+    /// What a tap on the toast does, when it offers something ("Open").
+    @Published private(set) var toastAction: (() -> Void)?
     private var toastTimer: DispatchWorkItem?
 
     let history = History()
@@ -517,14 +519,32 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    func say(_ words: String) {
+    func say(_ words: String, action: (() -> Void)? = nil) {
         toastTimer?.cancel()
-        withAnimation(Motion.settle) { toast = words }
+        withAnimation(Motion.settle) {
+            toast = words
+            toastAction = action
+        }
         let gone = DispatchWorkItem { [weak self] in
-            withAnimation(Motion.settle) { self?.toast = nil }
+            withAnimation(Motion.settle) {
+                self?.toast = nil
+                self?.toastAction = nil
+            }
         }
         toastTimer = gone
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7, execute: gone)
+        // Longer when it offers something, so there is time to take it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (action == nil ? 1.7 : 5), execute: gone)
+    }
+
+    /// The toast tapped: what it offered, then it goes.
+    func takeToast() {
+        guard let action = toastAction else { return }
+        toastTimer?.cancel()
+        withAnimation(Motion.settle) {
+            toast = nil
+            toastAction = nil
+        }
+        action()
     }
 
     /// A link held and sent to a tab of its own, in front or behind.
@@ -1102,7 +1122,15 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // site still open as they always did.
         let openerHost = webView.url?.host()?.lowercased()
         if Shield.shared.enabled, !Shield.shared.isPaused(on: openerHost), Browser.popUnder(action, windowFeatures, from: webView.url) {
-            say(String(localized: "Pop-up blocked"))
+            // Refused, but not lost: the toast offers it, to open in a tab
+            // of its own, as the Mac's blocked-window sign does. A button
+            // opening a restaurant's menu on another host was refused at
+            // every tap with no way through (mail, 1 Dec).
+            let url = action.request.url
+            let isPrivate = tabs.first { $0.web === webView }?.isPrivate ?? false
+            say(String(localized: "Pop-up blocked"), action: url.map { url in
+                { [weak self] in self?.open(url, private: isPrivate, behind: false) }
+            })
             return nil
         }
         // The child must not share the opener's content controller: closing
@@ -1138,6 +1166,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             || ["oauth", "authorize", "/login", "/signin", "/sso", "/auth"].contains { path.contains($0) }
             || ["paypal.com", "stripe.com", "apple.com", "google.com", "microsoftonline.com", "live.com"].contains { site(there) == $0 }
         if signing { return false }
+        // A document (a menu, a timetable, a form as a PDF) is what the
+        // page's button was for: ads lead to pages, not files.
+        let documents = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "rtf", "pages", "numbers", "key", "epub"]
+        if documents.contains(target.pathExtension.lowercased()) { return false }
         return site(here) != site(there)
     }
 

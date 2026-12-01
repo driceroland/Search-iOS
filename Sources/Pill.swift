@@ -547,7 +547,10 @@ struct Held: View {
                 browser.edit()
             } label: {
                 HStack(spacing: 12) {
+                    // Its own view per address: kept, it showed the last
+                    // site's icon over the next one's name.
                     SiteIcon(url: tab.address, size: 28)
+                        .id(tab.address)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(tab.address.map { Address.host($0) } ?? String(localized: "New Tab"))
                             .font(.scaled(15.5, weight: .semibold))
