@@ -203,6 +203,7 @@ struct ContentView: View {
                         bookmarks: { browser.showingBookmarks = true },
                         others: othersOpen ? { Feel.tick(); browser.showingOthers = true } : nil
                     )
+                    .modifier(HideOnScroll(chrome: browser.chrome, over: browser.showingTabs))
                     .opacity(browser.finding || browser.editing || browser.zapping != nil ? 0 : 1)
                     // Free as soon as it's on its way back: a thumb that came
                     // straight back for the tabs found it deaf until the
@@ -443,6 +444,13 @@ struct ContentView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Prefs.shared.look = then }
             }
             #endif
+            // Opened on an empty new tab: the field is up and ready at once,
+            // the keyboard and New tab's sites with it, as after tapping it.
+            // Before, the app opened on a blank screen and a tap or two
+            // went by before anything could be typed (a tester).
+            if !welcoming, browser.active?.isBlank == true, !browser.showingTabs {
+                DispatchQueue.main.async { browser.editing = true }
+            }
         }
     }
 
@@ -642,7 +650,7 @@ struct ContentView: View {
         let open = browser.neighbour(reach) != nil || reach == 1
         let next = open ? moved : moved * 0.25
         let crossed = abs(next) > width * 0.33
-        if crossed != (abs(walk) > width * 0.33) { Feel.tick() }
+        if crossed != (abs(walk) > width * 0.33) { Feel.cross() }
         walk = next
     }
 
@@ -674,6 +682,7 @@ struct ContentView: View {
                 } else {
                     browser.newTab()
                 }
+                Feel.land()
                 walk = 0
                 landing = false
                 frozen = nil
@@ -709,7 +718,10 @@ struct ContentView: View {
             liftFrom = moved + max(0, lift) * travel
         }
         let up = -(moved - liftFrom)
+        let was = lift
         lift = up <= travel ? max(0, up / travel) : 1 + Self.give(up - travel) / travel
+        // Felt where letting go would bring the tabs up.
+        if (was > 0.3) != (lift > 0.3) { Feel.cross() }
     }
 
     private func lifted(_ moved: CGFloat, speed: CGFloat) {
@@ -760,7 +772,9 @@ struct ContentView: View {
             thaw()
         }
         if browser.showingTabs != open {
-            if open { Feel.tick() }
+            // Felt as the tabs arrive, or the page is back: the end of the
+            // move, not its start.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0.12 : 0.26)) { Feel.land() }
             browser.showingTabs = open
         }
     }
@@ -778,9 +792,31 @@ private struct FoldingHeight: ViewModifier {
     @ObservedObject var chrome: Chrome
     let safe: CGFloat
 
+    @ObservedObject private var prefs = Prefs.shared
+
     func body(content: Content) -> some View {
-        let open = Metrics.foot(safe), folded = Metrics.footFolded(safe)
+        let open = Metrics.foot(safe)
+        // With the bar put away while scrolling, the blur goes down to the
+        // home bar's own strip.
+        let folded = prefs.hideBar ? safe + 6 : Metrics.footFolded(safe)
         content.frame(height: open - (open - folded) * chrome.fold)
+    }
+}
+
+/// The bar put away while a page scrolls down (Settings › Hide the bar while
+/// scrolling): it sinks and fades as it folds, and comes back on the way up
+/// or at the top. Over the tabs it stays.
+private struct HideOnScroll: ViewModifier {
+    @ObservedObject var chrome: Chrome
+    let over: Bool
+    @ObservedObject private var prefs = Prefs.shared
+
+    func body(content: Content) -> some View {
+        let gone = prefs.hideBar && !over ? chrome.fold : 0
+        content
+            .offset(y: 24 * gone)
+            .opacity(Double(1 - gone))
+            .allowsHitTesting(gone < 0.9)
     }
 }
 

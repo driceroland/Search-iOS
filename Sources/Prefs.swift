@@ -107,6 +107,12 @@ final class Prefs: ObservableObject {
     @Published var reloadButton: Bool {
         didSet { store.set(reloadButton, forKey: "pill.reload") }
     }
+    /// The bar goes away entirely while a page scrolls down, and comes back
+    /// on the way up. Off unless turned on (a tester's wish; the folded
+    /// capsule stays the default).
+    @Published var hideBar: Bool {
+        didSet { store.set(hideBar, forKey: "pill.hide") }
+    }
 
     /// Light sites darkened while Search is dark (Dusk.swift). Off unless
     /// asked for, as on the Mac.
@@ -209,6 +215,7 @@ final class Prefs: ObservableObject {
         lockPrivate = store.object(forKey: "private.lock") as? Bool ?? true
         startBookmarks = store.object(forKey: "start.bookmarks") as? Bool ?? true
         reloadButton = store.object(forKey: "pill.reload") as? Bool ?? false
+        hideBar = store.object(forKey: "pill.hide") as? Bool ?? false
         darkPages = Dusk.shared.on
         startOften = store.object(forKey: "start.often") as? Bool ?? true
         engineSuggestions = store.object(forKey: "search.suggest") as? Bool ?? true

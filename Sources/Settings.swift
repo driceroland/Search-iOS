@@ -110,6 +110,7 @@ struct Settings: View {
 
                 Section {
                     Toggle("Reload button", isOn: $prefs.reloadButton).tint(.green)
+                    Toggle("Hide the bar while scrolling", isOn: $prefs.hideBar).tint(.green)
                     Toggle("Dark pages", isOn: $prefs.darkPages).tint(.green)
                 } footer: {
                     Text("Dark pages: light sites go dark with Search.")

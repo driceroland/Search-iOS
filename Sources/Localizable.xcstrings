@@ -1961,6 +1961,16 @@
           }
         }
       }
+    },
+    "Hide the bar while scrolling": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer la barre en défilant"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

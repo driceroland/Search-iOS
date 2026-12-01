@@ -15,6 +15,17 @@ enum Feel {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
+    /// Something let go has come to rest: the tabs up, the page back, the
+    /// next tab in place. Soft, felt as the end of the move.
+    static func land() {
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.8)
+    }
+
+    /// A drag has passed the point where letting go finishes the move.
+    static func cross() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     static func refuse() {
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
     }
