@@ -321,6 +321,21 @@ final class Keyboard: ObservableObject {
         })
     }
 
+    /// Empties the text field that has the caret, through the field itself,
+    /// so the keyboard stays and whoever watches it hears of it.
+    static func emptyField() {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                if let field = window.firstResponderField() {
+                    field.text = ""
+                    field.sendActions(for: .editingChanged)
+                    NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: field)
+                    return
+                }
+            }
+        }
+    }
+
     /// Whether a text field or text view in the app is first responder now.
     static func typing() -> Bool {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -340,6 +355,13 @@ final class Keyboard: ObservableObject {
 
 
 private extension UIView {
+    /// The text field inside this view that has the caret.
+    func firstResponderField() -> UITextField? {
+        if isFirstResponder, let field = self as? UITextField { return field }
+        for view in subviews { if let found = view.firstResponderField() { return found } }
+        return nil
+    }
+
     /// This view or one inside it is a text input that is first responder.
     func firstResponderTextInput() -> Bool {
         if isFirstResponder, self is UITextInput { return true }

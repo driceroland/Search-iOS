@@ -33,7 +33,7 @@ struct Field: View {
         VStack(spacing: 8) {
             Spacer(minLength: 0)
 
-            if !(browser.offers.isEmpty && browser.searches.isEmpty) {
+            if !(browser.offers.isEmpty && browser.searches.isEmpty && browser.siteOffer == nil) {
                 offers
                     .transition(.scale(0.98, anchor: .bottom).combined(with: .opacity))
             } else if blank, browser.typed.isEmpty {
@@ -82,11 +82,16 @@ struct Field: View {
             withAnimation(Motion.quick) { refused = false }
         }
         .animation(Motion.settle, value: browser.offers)
+        .animation(Motion.settle, value: browser.siteOffer)
+        .animation(Motion.quick, value: browser.site)
         .animation(Motion.settle, value: browser.searches)
     }
 
     private var offers: some View {
         VStack(spacing: 2) {
+            if let named = browser.siteOffer {
+                SiteOfferRow(site: named) { browser.enter(named) }
+            }
             ForEach(Array((browser.offers + browser.searches).enumerated()), id: \.element.id) { index, offer in
                 Button {
                     Feel.tick()
@@ -99,7 +104,7 @@ struct Field: View {
                                 .foregroundStyle(Palette.muted)
                         }
                         Text(offer.key)
-                            .font(.scaled(15, weight: index == 0 ? .medium : .regular))
+                            .font(.scaled(15, weight: index == 0 && browser.siteOffer == nil ? .medium : .regular))
                             .foregroundStyle(Palette.ink)
                             .lineLimit(1)
                         if !offer.title.isEmpty {
@@ -140,7 +145,7 @@ struct Field: View {
                         // The box's corner less its padding: the two curves
                         // run side by side, not a tighter one inside a round one.
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(index == 0 ? Palette.wash : Color.clear)
+                            .fill(index == 0 && browser.siteOffer == nil ? Palette.wash : Color.clear)
                     )
                     .contentShape(Rectangle())
                 }
@@ -153,10 +158,40 @@ struct Field: View {
 
     private var field: some View {
         HStack(spacing: 10) {
+            if let named = browser.site {
+                // The site the words go to; a tap takes it away.
+                Button {
+                    Feel.tick()
+                    browser.leaveSite()
+                } label: {
+                    HStack(spacing: 5) {
+                        SiteIcon(url: named.home, size: 16)
+                        Text(named.name)
+                            .font(.scaled(14, weight: .medium))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 30)
+                    .background(Capsule().fill(Palette.wash))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, -8)
+                .accessibilityLabel(Text("Stop searching \(named.name)"))
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
             ZStack(alignment: .leading) {
                 if browser.typed.isEmpty {
-                    Text(browser.active?.isPrivate == true ? LocalizedStringKey("Private: search or enter an address") : LocalizedStringKey("Search or enter an address"))
-                        .foregroundStyle(Palette.ink.opacity(0.3))
+                    Group {
+                        if let named = browser.site {
+                            Text("Search \(named.name)")
+                        } else {
+                            Text(browser.active?.isPrivate == true ? LocalizedStringKey("Private: search or enter an address") : LocalizedStringKey("Search or enter an address"))
+                        }
+                    }
+                    .foregroundStyle(Palette.ink.opacity(0.3))
+                    .lineLimit(1)
                 }
                 // What it guessed, after what you typed, in the selection's
                 // grey: Go takes it, another letter replaces it.
@@ -177,9 +212,9 @@ struct Field: View {
             }
             .font(.scaled(16))
 
-            if !browser.typed.isEmpty {
+            if !browser.typed.isEmpty || browser.site != nil {
                 Button {
-                    browser.typed = ""
+                    if browser.typed.isEmpty { browser.leaveSite() } else { browser.typed = "" }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.scaled(16))
@@ -368,5 +403,48 @@ struct Start: View {
                 Favicons.shared.prefetch(site.url)
             }
         }
+    }
+}
+
+/// The first suggestion when the words name a site: its search, a tap or two
+/// spaces away (SiteSearch.swift).
+private struct SiteOfferRow: View {
+    let site: SearchSite
+    let take: () -> Void
+
+    var body: some View {
+        Button {
+            take()
+        } label: {
+            HStack(spacing: 10) {
+                SiteIcon(url: site.home, size: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Search \(site.name)")
+                        .font(.scaled(15, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    Text("Tap space twice to search this site")
+                        .font(.scaled(12.5))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    ForEach(0..<2, id: \.self) { _ in
+                        Image(systemName: "space")
+                            .font(.scaled(11, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                            .frame(width: 26, height: 22)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.wash))
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 52)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.wash))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

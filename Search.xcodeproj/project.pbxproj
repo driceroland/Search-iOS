@@ -17,6 +17,7 @@
 		AA11BB22CC33DD44EE550203 /* Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550204 /* Reader.swift */; };
 		AA11BB22CC33DD44EE550201 /* Shield.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550202 /* Shield.swift */; };
 		AA11BB22CC33DD44EE550901 /* YouTubeAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550902 /* YouTubeAds.swift */; };
+		AA11BB22CC33DD44EE55D301 /* SiteSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D302 /* SiteSearch.swift */; };
 		AA11BB22CC33DD44EE55D201 /* DuskColours.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D202 /* DuskColours.swift */; };
 		AA11BB22CC33DD44EE55D101 /* Dusk.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D102 /* Dusk.swift */; };
 		AA11BB22CC33DD44EE550107 /* Icons.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550108 /* Icons.swift */; };
@@ -55,6 +56,7 @@
 		AA11BB22CC33DD44EE550204 /* Reader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reader.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550202 /* Shield.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shield.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550902 /* YouTubeAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeAds.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE55D302 /* SiteSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteSearch.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55D202 /* DuskColours.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuskColours.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55D102 /* Dusk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dusk.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550108 /* Icons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Icons.swift; sourceTree = "<group>"; };
@@ -130,6 +132,7 @@
 				AA11BB22CC33DD44EE550204 /* Reader.swift */,
 				AA11BB22CC33DD44EE550202 /* Shield.swift */,
 				AA11BB22CC33DD44EE550902 /* YouTubeAds.swift */,
+				AA11BB22CC33DD44EE55D302 /* SiteSearch.swift */,
 				AA11BB22CC33DD44EE55D202 /* DuskColours.swift */,
 				AA11BB22CC33DD44EE55D102 /* Dusk.swift */,
 				AA11BB22CC33DD44EE550108 /* Icons.swift */,
@@ -235,6 +238,7 @@
 				AA11BB22CC33DD44EE550203 /* Reader.swift in Sources */,
 				AA11BB22CC33DD44EE550201 /* Shield.swift in Sources */,
 				AA11BB22CC33DD44EE550901 /* YouTubeAds.swift in Sources */,
+				AA11BB22CC33DD44EE55D301 /* SiteSearch.swift in Sources */,
 				AA11BB22CC33DD44EE55D201 /* DuskColours.swift in Sources */,
 				AA11BB22CC33DD44EE55D101 /* Dusk.swift in Sources */,
 				AA11BB22CC33DD44EE550107 /* Icons.swift in Sources */,

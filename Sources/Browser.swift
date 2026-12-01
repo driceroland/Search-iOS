@@ -23,7 +23,27 @@ final class Browser: NSObject, ObservableObject {
             }
         }
     }
-    @Published var typed = "" { didSet { guess() } }
+    @Published var typed = "" {
+        didSet {
+            // Two spaces after a site's name: into that site's search.
+            // Taken once the keyboard's own change is through: emptied from
+            // inside it, the text field kept its own "red " beside the chip.
+            if site == nil, let words = SiteSearch.doubleSpaced(typed), let named = SiteSearch.match(words) {
+                let now = typed
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.site == nil, self.typed == now else { return }
+                    self.enter(named)
+                }
+                return
+            }
+            guess()
+        }
+    }
+    /// The site whose search what is typed goes to (its chip in the field),
+    /// or nil for the engine. See SiteSearch.swift.
+    @Published private(set) var site: SearchSite?
+    /// The site the words typed so far name: offered first as "Search …".
+    @Published private(set) var siteOffer: SearchSite?
     @Published private(set) var offers: [Suggestion] = []
     @Published private(set) var ending: String?
     /// Asked for the sheet of every tab. The sheet's own position belongs to
@@ -185,6 +205,7 @@ final class Browser: NSObject, ObservableObject {
         // Already on an empty new tab: that one, not another beside it.
         if let here = active, here.isBlank, here.pin == nil, here.isPrivate == `private` {
             chrome.unfold(animated: false)
+            site = nil
             typed = ""
             editing = true
             showingTabs = false
@@ -199,6 +220,7 @@ final class Browser: NSObject, ObservableObject {
         adopt(tab)
         activeID = tab.id
         chrome.unfold(animated: false)
+        site = nil
         typed = ""
         editing = true
         showingTabs = false
@@ -609,6 +631,7 @@ final class Browser: NSObject, ObservableObject {
     func edit() {
         // On a page of search results, the words searched for, to correct
         // them; anywhere else, the address.
+        site = nil
         typed = active?.address.map {
             Engine.words(in: $0, custom: Prefs.shared.customEngine) ?? Address.pretty($0)
         } ?? ""
@@ -637,7 +660,39 @@ final class Browser: NSObject, ObservableObject {
         // set it afresh.
     }
 
+    /// Into a site's search: its chip in the field, the field emptied for
+    /// the words.
+    func enter(_ named: SearchSite) {
+        Feel.tick()
+        siteOffer = nil
+        site = named
+        typed = ""
+        // And out of the text field itself, through the field: set from
+        // here, the binding's "" left UIKit's own copy ("red ") showing.
+        DispatchQueue.main.async { Keyboard.emptyField() }
+        offers = []
+        searches = []
+        ending = nil
+    }
+
+    /// Back to the engine: the chip taken away.
+    func leaveSite() {
+        site = nil
+        guess()
+    }
+
     func submit() {
+        if let site {
+            let words = typed.trimmingCharacters(in: .whitespaces)
+            guard let url = words.isEmpty ? site.home : site.url(for: words) else {
+                refusals += 1
+                return
+            }
+            if active == nil { newTab() }
+            typingTab()?.go(to: url)
+            putAway()
+            return
+        }
         let target = ending != nil
             ? Address.destination(for: completed)
             : Address.destination(for: typed)
@@ -691,13 +746,16 @@ final class Browser: NSObject, ObservableObject {
 
     private func guess() {
         let words = typed.trimmingCharacters(in: .whitespaces)
-        guard !words.isEmpty else {
+        // In a site's search the words are that site's: nothing else offered.
+        guard !words.isEmpty, site == nil else {
             offers = []
             searches = []
             ending = nil
+            siteOffer = nil
             asking?.cancel()
             return
         }
+        siteOffer = SiteSearch.match(words)
         let open = openTabs(for: words)
         var taken = Set(open.map(\.key))
         let marked = bookmarked(words).filter { !taken.contains($0.key) }
