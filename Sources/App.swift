@@ -99,11 +99,12 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
-            // The page's own width: as in Safari on a Duo, it stops at the
-            // camera's column, which is a band of the page's colour.
+            // The page has the whole width, a Duo's camera column included:
+            // Back and Tabs float over it there on glass, the clock put away
+            // (testers asked; Lens does the same).
             let rail = browser.rail
-            let pageWidth = width - (rail.on ? rail.width : 0)
-            let pageX: CGFloat = rail.on && rail.leading ? rail.width : 0
+            let pageWidth = width
+            let pageX: CGFloat = 0
             let page = CGSize(width: pageWidth, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
             ZStack(alignment: .bottom) {
                 // Behind the pages: a grey, not black, so the clock can still
@@ -111,20 +112,7 @@ struct ContentView: View {
                 Palette.backdrop.ignoresSafeArea()
 
                 deck(width: pageWidth, top: geo.safeAreaInsets.top)
-                    .frame(width: width, alignment: rail.leading ? .trailing : .leading)
-                    .overlay(alignment: rail.leading ? .leading : .trailing) {
-                        // The band beside the page: what's at its top edge,
-                        // as Safari does, while the page fills the screen.
-                        // Laid over, at the rail's width: behind, the page's
-                        // own ground covered it.
-                        if rail.on, let tab = browser.active {
-                            RailBand(tab: tab)
-                                .frame(width: rail.width)
-                                .opacity(Double(1 - min(1, lift * 3)))
-                                .ignoresSafeArea()
-                                .allowsHitTesting(false)
-                        }
-                    }
+                    .frame(width: width)
 
                 // The dim, the pill and the field are always there, shown and
                 // hidden by opacity rather than put in and taken out: a view
@@ -175,7 +163,7 @@ struct ContentView: View {
                         Group {
                             if let tab = browser.active { PageFade(tab: tab) } else { Fade() }
                         }
-                        .frame(height: Metrics.foot(geo.safeAreaInsets.bottom))
+                        .modifier(FoldingHeight(chrome: browser.chrome, safe: geo.safeAreaInsets.bottom))
                     }
                     .opacity(Double(max(0, 1 - min(1, lift) * 5)))
                     .allowsHitTesting(false)
@@ -314,6 +302,9 @@ struct ContentView: View {
             // area, the page (wider than it) pushed everything aside and
             // left a grey strip at the other edge.
             .ignoresSafeArea(.container, edges: .horizontal)
+            // On a closed Duo the clock and battery are put away, as in Lens:
+            // the page runs under the camera's column.
+            .statusBarHidden(rail.on)
             // The pill becomes the field, and the field the pill, on the
             // keyboard's curve and in its time.
             .animation(still ? Motion.quick : keyboard.curve, value: browser.editing)
@@ -542,9 +533,7 @@ struct ContentView: View {
         let zooms = zoomTarget != nil
         let scale = 1 - (zooms ? 0 : 0.08 * lift) - 0.04 * away
         let corner = 44 * max(zooms ? 0 : lift, away)
-        // Beside a Duo's rail the page stops at it: under it, ignoring the
-        // safe area, the page ran on behind the rail's band.
-        let edges: Edge.Set = browser.rail.on ? .vertical : .all
+        let edges: Edge.Set = .all
         return ZStack {
             // The live page, always at its full size. Hidden, not moved,
             // while its picture stands in for it.
@@ -782,13 +771,16 @@ final class Frames {
     var rects: [Tab.ID: CGRect] = [:]
 }
 
-/// The band beside a Duo's rail: the colour at the top of the page, as it
-/// changes (watched here: read from above, it stayed the colour it had
-/// before the page drew).
-struct RailBand: View {
-    @ObservedObject var tab: Tab
+/// The blur under the pill, as tall as the pill's room: lower as the pill
+/// folds while a page scrolls, so it takes less of the screen (testers
+/// found it took too much).
+private struct FoldingHeight: ViewModifier {
+    @ObservedObject var chrome: Chrome
+    let safe: CGFloat
 
-    var body: some View {
-        (tab.isBlank || tab.failure != nil ? nil : tab.railColour).map { Color(uiColor: $0) } ?? Palette.ground
+    func body(content: Content) -> some View {
+        let open = Metrics.foot(safe), folded = Metrics.footFolded(safe)
+        content.frame(height: open - (open - folded) * chrome.fold)
     }
 }
+
