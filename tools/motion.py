@@ -8,11 +8,13 @@ Prints the runs of moving frames, and the single-frame jumps inside them
 it — the shape of something appearing or going all at once).
 """
 import glob, sys
+from pathlib import Path
 from PIL import Image, ImageChops, ImageStat
 
 root = sys.argv[1]
 threshold = float(sys.argv[2]) if len(sys.argv) > 2 else 0.4
-files = sorted(glob.glob(root + "/frames/*.png"))
+# ffmpeg's %03d is a minimum width: 1000.png follows 999.png, not 100.png.
+files = sorted(glob.glob(root + "/frames/*.png"), key=lambda f: int(Path(f).stem))
 small = [Image.open(f).convert("L").resize((201, 437)) for f in files]
 diffs = [0.0] + [ImageStat.Stat(ImageChops.difference(a, b)).mean[0] for a, b in zip(small, small[1:])]
 
