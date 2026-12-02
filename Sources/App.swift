@@ -325,6 +325,11 @@ struct ContentView: View {
         .ignoresSafeArea(.keyboard)
         .onChange(of: browser.showingTabs) { _, open in
             let target: CGFloat = open ? 1 : 0
+            // The last tab closed: the fresh one grows from where its card was.
+            if !open, let took = browser.tookPlace {
+                browser.tookPlace = nil
+                if cardFrames.rects[took.new] == nil { cardFrames.rects[took.new] = cardFrames.rects[took.old] }
+            }
             guard lift != target else { return }
             let go = {
                 moving = true

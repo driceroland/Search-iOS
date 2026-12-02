@@ -380,7 +380,7 @@ struct Sheet: View {
                     let order = loose
                     let at = order.firstIndex { $0.id == browser.activeID }
                     ForEach(Array(order.enumerated()), id: \.element.id) { index, tab in
-                        Card(tab: tab, live: tab.id == browser.activeID, hidden: browser.locked && tab.isPrivate, pictureHeight: pictureHeight, waiting: zooming == tab.id) {
+                        Card(tab: tab, live: tab.id == browser.activeID, hidden: browser.locked && tab.isPrivate, alone: browser.tabs.count == 1, pictureHeight: pictureHeight, waiting: zooming == tab.id) {
                             pick(tab)
                         } report: { frames(tab.id, $0) } close: {
                             Feel.tick()
@@ -973,6 +973,9 @@ struct Sheet: View {
         let live: Bool
         /// A private tab while private tabs are locked: no picture, no name.
         var hidden = false
+        /// The only tab there is: closed, a fresh tab takes its place, so the
+        /// card doesn't fade away first; the new page grows from it at once.
+        var alone = false
         let pictureHeight: CGFloat
         /// The page is on its way into this card (or out of it): the card
         /// keeps its place, empty, until it lands.
@@ -1021,7 +1024,7 @@ struct Sheet: View {
             .onTapGesture(perform: open)
             .overlay(alignment: .topTrailing) {
                 Button {
-                    flyOff(to: 0)
+                    if alone { close() } else { flyOff(to: 0) }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.scaled(9.5, weight: .bold))

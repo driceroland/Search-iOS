@@ -515,7 +515,14 @@ final class Tab: NSObject, ObservableObject, Identifiable {
         watch = []
         scrolled = nil
         web.scrollView.delegate = nil
+        // A closed tab goes quiet at once: its video or song stops, out of
+        // picture in picture and full screen too, and the page is emptied so
+        // nothing plays on while the web view waits to be let go.
+        web.pauseAllMediaPlayback()
+        web.closeAllMediaPresentations()
+        web.setAllMediaPlaybackSuspended(true)
         web.stopLoading()
+        web.loadHTMLString("", baseURL: nil)
         web.navigationDelegate = nil
         web.uiDelegate = nil
         // Off the screen for good: a closed page never shows behind the

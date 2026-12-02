@@ -77,6 +77,10 @@ final class Browser: NSObject, ObservableObject {
     @Published var askingCloseAll = false
     /// Private tabs behind Face ID until it's given.
     @Published var locked = false
+    /// The last tab closed from the tabs and the fresh one that took its
+    /// place: the fresh page grows from the closed card's spot at once,
+    /// instead of waiting for a card of its own to be laid out first.
+    var tookPlace: (old: Tab.ID, new: Tab.ID)?
     /// What the search engine proposes for the words typed, when asked to.
     @Published private(set) var searches: [Suggestion] = []
     private var asking: URLSessionDataTask?
@@ -288,6 +292,7 @@ final class Browser: NSObject, ObservableObject {
         if tabs.isEmpty {
             activeID = nil
             newTab()
+            if let fresh = activeID { tookPlace = (tab.id, fresh) }
             return
         }
         if activeID == tab.id { activeID = tabs[min(index, tabs.count - 1)].id }
