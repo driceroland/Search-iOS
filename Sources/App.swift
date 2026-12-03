@@ -766,7 +766,14 @@ struct ContentView: View {
             dropped(max(0, moved), speed: speed)
             return
         }
-        guard frozen != nil else { return }
+        // No picture yet (or already let go of): nothing went up, so all
+        // that's left is to be sure nothing stays half up. A drag cut short
+        // by a sheet over the app (the photo picker took the touches) left
+        // the tabs' bar over the page in place of the pill (TestFlight).
+        guard frozen != nil else {
+            if lift != 0 { settle(open: false, speed: 0) }
+            return
+        }
         settle(open: Self.goes(lift, up: -speed, opening: true), speed: -speed)
     }
 
