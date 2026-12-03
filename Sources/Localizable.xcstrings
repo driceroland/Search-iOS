@@ -2111,6 +2111,56 @@
           }
         }
       }
+    },
+    "Get it on the App Store": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La télécharger sur l’App Store"
+          }
+        }
+      }
+    },
+    "Search is on the App Store": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search est sur l’App Store"
+          }
+        }
+      }
+    },
+    "Stay on TestFlight": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rester sur TestFlight"
+          }
+        }
+      }
+    },
+    "The official version is out. It's the stable one, with the bugs you reported fixed. Installing it replaces this TestFlight build; your tabs, pins and settings stay.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La version officielle est sortie. C’est la version stable, avec les bugs que tu nous as signalés corrigés. L’installer remplace ce build TestFlight ; tes onglets, tes épingles et tes réglages restent."
+          }
+        }
+      }
+    },
+    "You can also stay on TestFlight: new builds come here first, and they can be a little rougher.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu peux aussi rester sur TestFlight : les nouveaux builds y arrivent en premier, et ils peuvent être un peu moins stables."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

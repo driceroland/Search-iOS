@@ -95,6 +95,8 @@ struct ContentView: View {
     @State private var frozenID: Tab.ID?
     /// The first launch's three screens.
     @State private var welcoming = !Prefs.shared.welcomed
+    /// For testers, once the App Store has Search: the official one is out.
+    @State private var official = false
 
     var body: some View {
         GeometryReader { geo in
@@ -398,6 +400,18 @@ struct ContentView: View {
                 if browser.active?.isBlank == true { browser.editing = true }
             }
             .onAppear { browser.editing = false }
+        }
+        .task(id: welcoming) {
+            guard !welcoming, await Official.due() else { return }
+            official = true
+        }
+        .sheet(isPresented: $official, onDismiss: { Official.seen = true }) {
+            OfficialNotice {
+                Official.seen = true
+                official = false
+            }
+            .presentationDetents([.height(500)])
+            .presentationDragIndicator(.hidden)
         }
         .sheet(isPresented: $browser.showingBookmarks) {
             BookmarksView(browser: browser)
