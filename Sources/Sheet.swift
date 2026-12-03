@@ -87,8 +87,10 @@ struct Sheet: View {
     private var cols: Int { max(2, Int((gridWidth + gap) / (170 + gap))) }
     private var pinsTall: CGFloat {
         let rows = CGFloat(Self.rows(of: pinned).count)
-        return rows == 0 ? 0 : 10 + rows * 50 + (rows - 1) * 6
+        return rows == 0 ? 0 : 10 + min(rows * 50 + (rows - 1) * 6, Self.pinsMost)
     }
+    /// The most the pins take before they scroll (see `pins`).
+    static var pinsMost: CGFloat { max(150, UIScreen.main.bounds.height * 0.3) }
     /// The pins and the room for the bar, which stays where it is on a page
     /// and becomes New tab here.
     private var footRoom: CGFloat { pinsTall + 10 + Metrics.pill + 8 }
@@ -204,6 +206,10 @@ struct Sheet: View {
         if !pinned.isEmpty {
             let slots = pinSlots(gridWidth)
             let tall = (slots.map(\.rect.maxY).max() ?? 50)
+            // Many pins (a Mac's whole row of them) scroll in a few rows'
+            // height instead of filling the screen and staying out of reach.
+            let most = Self.pinsMost
+            ScrollView(.vertical, showsIndicators: tall > most) {
             ZStack(alignment: .topLeading) {
                 ForEach(slots) { slot in
                     let tab = slot.tab
@@ -234,13 +240,25 @@ struct Sheet: View {
                             ? CGSize(width: finger.x - grabbed.x, height: finger.y - grabbed.y)
                             : CGSize(width: slot.rect.minX, height: slot.rect.minY))
                     .zIndex(carried ? 1 : 0)
-                    .gesture(reorder(tab))
+                    // Held and moved, a pin changes place; but that drag
+                    // took every drag, and a tall grid couldn't scroll: there
+                    // a hold only opens what can be done with the pin.
+                    .gesture(reorder(tab), isEnabled: tall <= most)
+                    .gesture(LongPressGesture(minimumDuration: 0.3).onEnded { _ in
+                        Feel.nudge()
+                        pinMenu = tab
+                    }, isEnabled: tall > most)
                     .dropDestination(for: String.self) { ids, _ in drop(ids, on: tab) }
                 }
             }
             .frame(width: gridWidth, height: tall, alignment: .topLeading)
             .coordinateSpace(.named("pins"))
             .animation(.spring(response: 0.3, dampingFraction: 0.82), value: pinned.map(\.id))
+            }
+            .scrollDisabled(tall <= most)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: gridWidth, height: min(tall, most))
+            .scrollClipDisabled(tall <= most)
             .padding(.leading, padL)
             .padding(.trailing, padR)
             .padding(.top, 10)
