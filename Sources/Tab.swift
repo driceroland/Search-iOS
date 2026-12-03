@@ -198,6 +198,11 @@ final class Tab: NSObject, ObservableObject, Identifiable {
         Shield.shared.protect(web.configuration.userContentController)
         duskRelay.tab = self
         web.configuration.userContentController.add(duskRelay, contentWorld: Dusk.world, name: DuskRelay.name)
+        // The keyboard over a field of the page: room for it at the foot
+        // (see `room`).
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         // Pull the page down past its top to load it again: our own, not
         // UIRefreshControl, which changes the scroll view's insets and
         // left the page under the clock once it was done.
@@ -378,6 +383,59 @@ final class Tab: NSObject, ObservableObject, Identifiable {
     func back() { web.goBack() }
     func forward() { web.goForward() }
 
+    /// The folded bar's room at the foot, last told by `cover`.
+    private var folded: CGFloat = 0
+    /// How much of the page the keyboard covers while a field of the page
+    /// has it. From iOS 26 the scroll view's insets are ours (`.never`),
+    /// which also turned off UIKit's own room for the keyboard: a field at
+    /// the end of a page (a chat's message box, a form's last line) stayed
+    /// under the keyboard, out of reach. Safari lets the page scroll on
+    /// until it clears the keyboard; so does this.
+    private var keyboardRoom: CGFloat = 0
+
+    @objc private func keyboardMoved(_ note: Notification) {
+        guard #available(iOS 26.0, *) else { return }
+        var room: CGFloat = 0
+        if note.name != UIResponder.keyboardWillHideNotification,
+           let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+           let window = web.window, Responder.current()?.isInside(web) == true {
+            let keys = web.convert(end, from: window.screen.coordinateSpace)
+            room = max(0, web.bounds.maxY - keys.minY)
+        }
+        guard room != keyboardRoom else { return }
+        keyboardRoom = room
+        let foot = max(folded, room)
+        if web.scrollView.contentInset.bottom != foot {
+            web.scrollView.contentInset.bottom = foot
+        }
+        guard room > 0 else { return }
+        // WebKit brings the field into view as it focuses, before there was
+        // room to scroll to: once the keyboard is up, bring it clear.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.keyboardRoom > 0 else { return }
+            let scroll = self.web.scrollView
+            guard let field = Responder.current() as? UIView, field.isInside(self.web) else { return }
+            self.web.evaluateJavaScript(Self.fieldRect, in: nil, in: .defaultClient) { result in
+                guard case .success(let value) = result, let bottom = value as? Double else { return }
+                // CSS pixels from the top of what shows, at the page's zoom.
+                let fieldFoot = CGFloat(bottom) * scroll.zoomScale
+                let clear = self.web.bounds.height - self.keyboardRoom - 12
+                let over = fieldFoot - clear
+                guard over > 0 else { return }
+                let most = scroll.contentSize.height + scroll.contentInset.bottom - scroll.bounds.height
+                let y = min(most, scroll.contentOffset.y + over)
+                guard y > scroll.contentOffset.y else { return }
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: true)
+            }
+        }
+    }
+
+    /// The bottom of the focused field, from the top of the layout viewport.
+    private static let fieldRect = """
+    (() => { const e = document.activeElement; if (!e || e === document.body) return null;
+      return e.getBoundingClientRect().bottom + (window.visualViewport ? -window.visualViewport.offsetTop : 0); })()
+    """
+
     /// What of the page the status bar and the pill cover. From iOS 26 WebKit
     /// lays fixed and sticky elements out inside what's left, and lets the
     /// page scroll on under the covers; before, the page only learns the
@@ -396,8 +454,10 @@ final class Tab: NSObject, ObservableObject, Identifiable {
             // And the end of the page clear of the bar: obscured insets alone
             // left the last stretch of every page under the pill, out of
             // reach. The folded bar's room, since reaching the end folds it.
-            if web.scrollView.contentInset.bottom != least {
-                web.scrollView.contentInset.bottom = least
+            folded = least
+            let foot = max(least, keyboardRoom)
+            if web.scrollView.contentInset.bottom != foot {
+                web.scrollView.contentInset.bottom = foot
             }
             web.scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
         }
@@ -648,3 +708,22 @@ enum Probe {
     }
 }
 #endif
+
+/// The view that has the keyboard, found the way UIKit offers: an action
+/// sent to no one reaches the first responder.
+enum Responder {
+    private static weak var found: UIResponder?
+    static func current() -> UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.searchFound(_:)), to: nil, from: nil, for: nil)
+        return found
+    }
+    fileprivate static func note(_ responder: UIResponder) { found = responder }
+}
+
+extension UIResponder {
+    @objc fileprivate func searchFound(_ sender: Any?) { Responder.note(self) }
+    func isInside(_ view: UIView) -> Bool {
+        (self as? UIView)?.isDescendant(of: view) ?? false
+    }
+}
