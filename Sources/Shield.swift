@@ -118,6 +118,16 @@ final class Shield: ObservableObject {
         "shreddit-dynamic-ad-link", "comment-tree-ad", ".promotedlink",
     ]
 
+    /// Google's own sponsored results, at the top and the foot of a
+    /// results page (#tads, #bottomads) and the mobile ad blocks marked
+    /// `data-text-ad`. Hidden on Google's results pages only, in every
+    /// country's Google, so nothing else on Google moves.
+    private static let googleAds = [
+        "#tads", "#tadsb", "#bottomads", "#atvcap", "[data-text-ad]",
+        ".commercial-unit-mobile-top", ".commercial-unit-mobile-bottom",
+    ]
+    static let googleResults = #"^https?://(www\.)?google\.[a-z.]+/search"#
+
     static func networkFilter(for domain: String) -> String {
         let escaped = domain.replacingOccurrences(of: ".", with: "\\.")
         // WebKit's canonical HTTP URLs end the host with a port or a slash.
@@ -151,6 +161,11 @@ final class Shield: ObservableObject {
         rules.append([
             "trigger": ["url-filter": ".*", "if-domain": ["*reddit.com"]],
             "action": ["type": "css-display-none", "selector": Shield.reddit.joined(separator: ", ")],
+        ])
+
+        rules.append([
+            "trigger": ["url-filter": Shield.googleResults],
+            "action": ["type": "css-display-none", "selector": Shield.googleAds.joined(separator: ", ")],
         ])
 
         guard let data = try? JSONSerialization.data(withJSONObject: rules),
