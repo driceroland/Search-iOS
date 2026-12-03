@@ -156,18 +156,16 @@ its picture while the sheet is up; closing by tap re-takes the picture just
 before the card grows back, but closing by a drag can still show the
 carousel's slide change in the frame the live page takes over.
 
-## Default browser (when Apple grants the entitlement)
+## Default browser
 
-Requested 22 Nov 2026 (request TT5A52YG77). Until Apple adds
-`com.apple.developer.web-browser` to the App ID, a build that asks for it
-won't sign. Once granted, build with both switches, together:
+Apple granted `com.apple.developer.web-browser` on 2 Dec 2026 (request
+TT5A52YG77). Since build 15 the project builds with both switches by
+default: `Sources/Search.browser.entitlements` and the DEFAULT_BROWSER
+compilation condition (they go together). The App ID's "Default Web
+Browser" capability has to be ticked in the developer portal for the
+profile to carry it.
 
-```
-xcodebuild … CODE_SIGN_ENTITLEMENTS=Sources/Search.browser.entitlements \
-  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEFAULT_BROWSER'
-```
-
-Then make them the project's defaults. Check: Settings shows "Default
+Check: Settings shows "Default
 browser app"; choose Search in iOS Settings; a link tapped in Mail or
 Messages opens in a new tab in front, over Settings, the welcome or the
 tabs; a passkey sign-in works on a site that offers one.
