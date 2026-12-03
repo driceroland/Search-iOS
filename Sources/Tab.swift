@@ -246,9 +246,17 @@ final class Tab: NSObject, ObservableObject, Identifiable {
             web.observe(\.canGoForward, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.canGoForward = self?.web.canGoForward ?? false }
             },
-            web.observe(\.fullscreenState, options: [.new]) { web, _ in
+            web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
                 MainActor.assumeIsolated {
                     Shortcuts.turning = web.fullscreenState == .inFullscreen || web.fullscreenState == .enteringFullscreen
+                    // Back from fullscreen: the colours read while the player
+                    // filled the screen were its own, read the page's again.
+                    guard web.fullscreenState == .notInFullscreen else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        self?.readGround()
+                        self?.readEdge()
+                        self?.reextend()
+                    }
                 }
             },
             // The page's background as soon as it paints it, and whenever it
@@ -441,6 +449,18 @@ final class Tab: NSObject, ObservableObject, Identifiable {
     /// page scroll on under the covers; before, the page only learns the
     /// sizes its viewport can take (for lvh/svh), and the scroll view keeps
     /// room at the foot.
+    /// iOS 26 carries the colour of a page's fixed edges under the bars; the
+    /// fullscreen player's own (Reddit's red box, a black one) was kept there
+    /// after it closed. Changing the insets makes WebKit look again.
+    private func reextend() {
+        guard #available(iOS 26.0, *) else { return }
+        let insets = web.obscuredContentInsets
+        guard insets != .zero else { return }
+        var nudged = insets; nudged.bottom += 1
+        web.obscuredContentInsets = nudged
+        DispatchQueue.main.async { [weak self] in self?.web.obscuredContentInsets = insets }
+    }
+
     func cover(top: CGFloat, bottom: CGFloat, least: CGFloat, most: CGFloat) {
         if #available(iOS 26.0, *) {
             let insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)

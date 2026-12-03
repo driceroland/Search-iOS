@@ -146,8 +146,18 @@ final class StageView: UIView {
         CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - foot))
     }
 
+    /// In element fullscreen (Reddit's player, any site's own button) WebKit
+    /// moves the web view into a window of its own. Taken back here by a
+    /// layout pass (the rotation fullscreen allows starts one), its window
+    /// went black: it stays where WebKit put it until fullscreen ends.
+    private static func away(_ page: UIView?) -> Bool {
+        guard let web = page as? WKWebView else { return false }
+        return web.fullscreenState != .notInFullscreen
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        if Self.away(current) { return }
         if let current, current.superview !== self, window != nil {
             addSubview(current)
         }
@@ -162,6 +172,7 @@ final class StageView: UIView {
             return
         }
         if page == nil, current == nil { return }
+        if page != nil, page === current, Self.away(page) { return }
 
         current?.removeFromSuperview()
         current = page
