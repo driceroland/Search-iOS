@@ -64,6 +64,9 @@ struct Field: View {
         // it's raised and gives it back when it's put away.
         .onChange(of: browser.editing, initial: true) { _, raised in
             typing = raised
+            // Put away, the field forgets a refusal: the next tab's field
+            // starts plain.
+            if !raised, refused { refused = false }
             guard raised else { return }
             // Selected once the field has the caret: before, the focus
             // change drops it. Sent to whatever has the caret: the field.
@@ -77,6 +80,13 @@ struct Field: View {
             shake = 0
             refused = true
             withAnimation(.easeOut(duration: 0.5)) { shake = 1 }
+            // Said once, with the shake: the red goes after it, as it did
+            // only on typing (an empty Go kept it on every tab after).
+            let count = browser.refusals
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                guard browser.refusals == count else { return }
+                withAnimation(Motion.quick) { refused = false }
+            }
         }
         .onChange(of: browser.typed) { _, _ in
             withAnimation(Motion.quick) { refused = false }
