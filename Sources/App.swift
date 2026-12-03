@@ -493,6 +493,14 @@ struct ContentView: View {
     /// at 170 they came over Back (27 Nov, two testers).
     static let railBack: CGFloat = 210
 
+    /// Before iOS 26 WebKit can't be told what the pill covers, so a page's
+    /// fixed menu at the bottom slid under it (TestFlight, iOS 18.7): there
+    /// the page stops above the pill instead of running under it.
+    static func pageFoot(_ safeBottom: CGFloat) -> CGFloat {
+        if #available(iOS 26.0, *) { return 0 }
+        return Metrics.foot(safeBottom)
+    }
+
     private func sheet(_ layer: Sheet.Layer, size: CGSize, screen: CGSize, pageX: CGFloat) -> some View {
         Sheet(
             browser: browser,
@@ -574,7 +582,7 @@ struct ContentView: View {
             // The live page, always at its full size. Hidden, not moved,
             // while its picture stands in for it.
             if let tab = browser.active {
-                Page(tab: tab, top: top, covered: lift > 0.02 || browser.editing || frozen != nil, edges: edges)
+                Page(tab: tab, top: top, covered: lift > 0.02 || browser.editing || frozen != nil, edges: edges, foot: Self.pageFoot(browser.safe.bottom))
                     .opacity(frozen == nil ? 1 : 0)
                     .overlay {
                         if browser.locked, tab.isPrivate { Locked(browser: browser) }

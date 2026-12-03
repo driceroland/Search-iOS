@@ -189,9 +189,9 @@ final class Tab: NSObject, ObservableObject, Identifiable {
             // WebKit is told what's covered (see `cover`) and does the rest.
             web.scrollView.contentInsetAdjustmentBehavior = .never
         } else {
+            // The page stops above the pill (see SearchApp's pageFoot):
+            // nothing of it is under the pill to make room for.
             web.scrollView.contentInsetAdjustmentBehavior = .always
-            web.scrollView.contentInset.bottom = Metrics.pillRoom
-            web.scrollView.verticalScrollIndicatorInsets.bottom = Metrics.pillRoom
         }
         web.scrollView.delegate = self
         web.isFindInteractionEnabled = true
@@ -461,6 +461,8 @@ final class Tab: NSObject, ObservableObject, Identifiable {
             }
             web.scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
         }
+        var least = least, most = most
+        if #unavailable(iOS 26.0) { least = 0; most = 0 }
         let low = UIEdgeInsets(top: top, left: 0, bottom: least, right: 0)
         let high = UIEdgeInsets(top: top, left: 0, bottom: most, right: 0)
         if web.minimumViewportInset != low || web.maximumViewportInset != high {

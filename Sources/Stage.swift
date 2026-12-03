@@ -17,6 +17,8 @@ struct Page: View {
     /// Which safe area edges the page runs under: not the sides beside a
     /// Duo's rail, which keeps its own band.
     var edges: Edge.Set = .all
+    /// What the page stops short of at the bottom (before iOS 26: the pill).
+    var foot: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
 
     /// What sits behind the clock: the page's theme-color, else its own
@@ -33,7 +35,7 @@ struct Page: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            WebStage(page: tab.isBlank ? nil : tab.web)
+            WebStage(page: tab.isBlank ? nil : tab.web, foot: foot)
                 .background(Palette.ground)
                 .ignoresSafeArea(edges: edges)
             Band(tint: tab.isBlank || tab.failure != nil ? nil : tab.behindClock, height: top)
@@ -127,23 +129,29 @@ struct Band: View {
 
 struct WebStage: UIViewRepresentable {
     let page: UIView?
+    var foot: CGFloat = 0
 
     func makeUIView(context: Context) -> StageView { StageView() }
 
     func updateUIView(_ view: StageView, context: Context) {
+        if view.foot != foot { view.foot = foot; view.setNeedsLayout() }
         view.show(page)
     }
 }
 
 final class StageView: UIView {
     private weak var current: UIView?
+    var foot: CGFloat = 0
+    private var pageFrame: CGRect {
+        CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - foot))
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         if let current, current.superview !== self, window != nil {
             addSubview(current)
         }
-        current?.frame = bounds
+        current?.frame = pageFrame
     }
 
     func show(_ page: UIView?) {
@@ -159,7 +167,7 @@ final class StageView: UIView {
         current = page
         guard let page else { return }
         page.removeFromSuperview()
-        page.frame = bounds
+        page.frame = pageFrame
         addSubview(page)
         setNeedsLayout()
     }
