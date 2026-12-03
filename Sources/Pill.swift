@@ -45,6 +45,8 @@ struct Pill: View {
     /// Over the tabs, when another device has tabs open: Tabs turns into
     /// Other devices instead of leaving its room to New tab.
     var others: (() -> Void)? = nil
+    /// The Fire button, when it's on in Settings.
+    var fire: () -> Void = {}
 
     @ObservedObject private var prefs = Prefs.shared
     private enum Axis { case none, walk, lift, ignored }
@@ -230,7 +232,7 @@ struct Pill: View {
         }
         // Room for Reload on the right, as much on the left, so the name
         // stays in the middle.
-        .padding(.horizontal, 14 - 4 * f + reloadRoom * reloadShown)
+        .padding(.horizontal, 14 - 4 * f + reloadRoom * max(reloadShown, fireShown))
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .background {
@@ -249,6 +251,9 @@ struct Pill: View {
         // the pan takes it and the tap fails.
         .overlay(alignment: .trailing) {
             if reloadShown > 0 { reload }
+        }
+        .overlay(alignment: .leading) {
+            if fireShown > 0 { flame }
         }
         .glass(Capsule(), interactive: true, else: .clear)
         .background { if #unavailable(iOS 26.0) { Glass(shape: Capsule()) } }
@@ -304,6 +309,32 @@ struct Pill: View {
             .opacity(Double(reloadShown))
             .allowsHitTesting(reloadShown > 0.5)
             .accessibilityLabel(tab.loading ? "Stop" : "Reload")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    /// How much of the flame shows: as Reload, open bar on a page, any page.
+    private var fireShown: CGFloat {
+        guard prefs.fireButton, heading == nil, !over else { return 0 }
+        return max(0, 1 - f * 2) * max(0, 1 - morph * 2)
+    }
+
+    /// The Fire button, inside the pill on its left, where Reload's room
+    /// is mirrored: one tap, then asked once.
+    private var flame: some View {
+        Image(systemName: "flame")
+            .font(.scaled(14, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 40, height: Metrics.pill - (Metrics.pill - Metrics.pillFolded) * f)
+            .contentShape(Rectangle())
+            .padding(.leading, 6)
+            .gesture(Tap {
+                Feel.tick()
+                fire()
+            })
+            .opacity(Double(fireShown))
+            .allowsHitTesting(fireShown > 0.5)
+            .accessibilityLabel("Fire button")
+            .accessibilityHint("Closes every tab and clears history and website data")
             .accessibilityAddTraits(.isButton)
     }
 

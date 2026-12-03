@@ -114,6 +114,26 @@ final class Prefs: ObservableObject {
         didSet { store.set(hideBar, forKey: "pill.hide") }
     }
 
+    /// A swipe anywhere on a page goes back or forward, not only from the
+    /// edge, as in Lens (Kalyan, 3 Dec). Off unless turned on: a page that
+    /// moves sideways under the finger (a carousel, a map) would fight it.
+    @Published var swipeAnywhere: Bool {
+        didSet { store.set(swipeAnywhere, forKey: "nav.swipe") }
+    }
+
+    /// One tap on a flame in the pill closes every tab and clears the
+    /// history and the sites' data, DuckDuckGo's Fire button. Off unless
+    /// turned on (Kalyan, 25 Nov).
+    @Published var fireButton: Bool {
+        didSet { store.set(fireButton, forKey: "fire") }
+    }
+
+    /// New tab swiped left: every bookmark, on a page of its own beside the
+    /// usual one (Lens, Kalyan 3 Dec). Off unless turned on.
+    @Published var startPages: Bool {
+        didSet { store.set(startPages, forKey: "start.pages") }
+    }
+
     /// Light sites darkened while Search is dark (Dusk.swift). Off unless
     /// asked for, as on the Mac.
     @Published var darkPages: Bool {
@@ -217,6 +237,9 @@ final class Prefs: ObservableObject {
         reloadButton = store.object(forKey: "pill.reload") as? Bool ?? false
         hideBar = store.object(forKey: "pill.hide") as? Bool ?? false
         darkPages = Dusk.shared.on
+        swipeAnywhere = store.bool(forKey: "nav.swipe")
+        fireButton = store.bool(forKey: "fire")
+        startPages = store.bool(forKey: "start.pages")
         startOften = store.object(forKey: "start.often") as? Bool ?? true
         engineSuggestions = store.object(forKey: "search.suggest") as? Bool ?? true
         welcomed = store.bool(forKey: "welcomed")

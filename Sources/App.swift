@@ -48,6 +48,13 @@ struct ContentView: View {
     @ObservedObject var browser: Browser
     @ObservedObject private var sync = Sync.shared
     @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var wallpaper = Wallpaper.shared
+
+    /// New tab in front with a wallpaper chosen: the picture behind it.
+    private var papered: Bool {
+        wallpaper.image != nil && browser.editing && browser.active?.isBlank == true
+            && browser.typed.isEmpty && !browser.showingTabs
+    }
 
     /// Another device has tabs open: a button for them by the thumb over
     /// the tabs, not three taps down a menu (Arc showed them as plainly).
@@ -58,6 +65,7 @@ struct ContentView: View {
     @Namespace private var space
     @StateObject private var keyboard = Keyboard()
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.colorScheme) private var systemScheme
 
     /// How far the pages are walked sideways, in points.
     @State private var walk: CGFloat = 0
@@ -203,7 +211,8 @@ struct ContentView: View {
                         // Back stands up the rail, under the clock, where a
                         // thumb reaches it as in Safari.
                         bookmarks: { browser.showingBookmarks = true },
-                        others: othersOpen ? { Feel.tick(); browser.showingOthers = true } : nil
+                        others: othersOpen ? { Feel.tick(); browser.showingOthers = true } : nil,
+                        fire: { browser.askingFire = true }
                     )
                     .modifier(HideOnScroll(chrome: browser.chrome, over: browser.showingTabs))
                     .opacity(browser.finding || browser.editing || browser.zapping != nil ? 0 : 1)
@@ -261,7 +270,20 @@ struct ContentView: View {
                         }
                 }
 
+                // New tab's own picture, if one was chosen: under the field
+                // only, over the page landing from the tabs (under it, the
+                // landing page hid it for a moment). It fades as the first
+                // letter is typed, for the suggestions.
+                if let image = wallpaper.image {
+                    WallpaperLayer(image: image)
+                        .opacity(papered ? 1 : 0)
+                        .animation(Motion.quick, value: papered)
+                }
+
                 Field(browser: browser, space: space)
+                    // White words over a wallpaper, whatever the look.
+                    .environment(\.colorScheme, papered ? .dark : systemScheme)
+                    .environment(\.papered, papered)
                     // Above the keyboard, by the keyboard's own measure: this
                     // view ignores it, so nothing else moves when it comes
                     // and goes.
@@ -425,6 +447,16 @@ struct ContentView: View {
             }
         }
         .confirmationDialog(
+            "Close every tab and clear history and website data? Pins stay. You'll be signed out of every site.",
+            isPresented: $browser.askingFire, titleVisibility: .visible
+        ) {
+            Button("Clear Everything", role: .destructive) {
+                Feel.done()
+                withAnimation(Motion.settle) { browser.burn() }
+                browser.say(String(localized: "Everything cleared"))
+            }
+        }
+        .confirmationDialog(
             closeAllTitle, isPresented: $browser.askingCloseAll, titleVisibility: .visible
         ) {
             Button(closeAllButton, role: .destructive) {
@@ -434,6 +466,7 @@ struct ContentView: View {
         }
         .onAppear {
             Shortcuts.browser = browser
+            Shortcuts.offerQuickActions()
             #if DEBUG
             // Test runs: `-open https://…` opens it, no typing needed.
             if let address = UserDefaults.standard.string(forKey: "open"), let url = URL(string: address) {

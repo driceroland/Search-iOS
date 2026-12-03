@@ -2161,6 +2161,166 @@
           }
         }
       }
+    },
+    "New Private Tab": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvel onglet privé"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier"
+          }
+        }
+      }
+    },
+    "Swipe left for all bookmarks": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glisser à gauche : tous les favoris"
+          }
+        }
+      }
+    },
+    "Choose a Wallpaper…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un fond d’écran…"
+          }
+        }
+      }
+    },
+    "Change Wallpaper…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de fond d’écran…"
+          }
+        }
+      }
+    },
+    "Remove Wallpaper": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer le fond d’écran"
+          }
+        }
+      }
+    },
+    "Swipe anywhere to go back": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glisser n’importe où pour revenir"
+          }
+        }
+      }
+    },
+    "Swipe anywhere: right for back, left for forward, from anywhere on the page. Dark pages: light sites go dark with Search.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glisser n’importe où : à droite pour revenir, à gauche pour avancer, depuis n’importe quel endroit de la page. Pages sombres : les sites clairs passent en sombre avec Search."
+          }
+        }
+      }
+    },
+    "Fire button": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Feu"
+          }
+        }
+      }
+    },
+    "History and site data stay on this iPhone, even with sync on. Fire button: a flame in the bar closes every tab but your pins and clears history and website data, in one tap.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’historique et les données des sites restent sur cet iPhone, même avec la synchro. Bouton Feu : une flamme dans la barre ferme tous les onglets sauf les épinglés et efface l’historique et les données des sites, en un geste."
+          }
+        }
+      }
+    },
+    "Closes every tab and clears history and website data": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferme tous les onglets et efface l’historique et les données des sites"
+          }
+        }
+      }
+    },
+    "Close every tab and clear history and website data? Pins stay. You'll be signed out of every site.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer tous les onglets et effacer l’historique et les données des sites ? Les épinglés restent. Vous serez déconnecté de tous les sites."
+          }
+        }
+      }
+    },
+    "Clear Everything": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout effacer"
+          }
+        }
+      }
+    },
+    "Everything cleared": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout est effacé"
+          }
+        }
+      }
+    },
+    "Bookmarks you add show up here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les favoris que vous ajoutez apparaissent ici."
+          }
+        }
+      }
+    },
+    "Shows the other page": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiche l’autre page"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

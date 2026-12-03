@@ -75,6 +75,8 @@ final class Browser: NSObject, ObservableObject {
     @Published var peekedVeil: String?
     /// Held the count: close every tab?
     @Published var askingCloseAll = false
+    /// The flame tapped: asked once before everything goes.
+    @Published var askingFire = false
     /// Private tabs behind Face ID until it's given.
     @Published var locked = false
     /// The last tab closed from the tabs and the fresh one that took its
@@ -235,7 +237,9 @@ final class Browser: NSObject, ObservableObject {
     /// A link from another app.
     func open(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return }
-        if let active, active.isBlank {
+        // An empty private tab in front (the app icon's New Private Tab)
+        // doesn't take a link from another app: that one is ordinary.
+        if let active, active.isBlank, !active.isPrivate {
             active.go(to: url)
         } else {
             active?.capture()
@@ -353,6 +357,32 @@ final class Browser: NSObject, ObservableObject {
         remember()
     }
 
+    /// The Fire button: every tab but the pins, private ones too, the
+    /// history, the closed pages, the icons and every site's cookies and
+    /// data. Nothing is kept to bring back. Pins stay, back at their page.
+    func burn() {
+        let going = tabs.filter { $0.pin == nil }
+        for tab in going { tab.close() }
+        tabs.removeAll { $0.pin == nil }
+        Web.forgetPrivate()
+        locked = false
+        history.forget()
+        Favicons.shared.forgetAll()
+        forgetClosed()
+        activeID = nil
+        newTab()
+        remember()
+        // The pins go home, as when one is closed, once the sites' data is
+        // gone: loaded before, they would set their cookies again.
+        WKWebsiteDataStore.default().removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast
+        ) { [weak self] in
+            guard let self else { return }
+            for tab in self.tabs where tab.pin != nil { self.close(tab) }
+            if let blank = self.tabs.first(where: { $0.pin == nil && $0.isBlank }) { self.activeID = blank.id }
+        }
+    }
+
     /// A tab dragged to another place among the others.
     /// The tab in front, picked from the tabs by a drag that's still under
     /// way: the tabs stay, for now.
@@ -444,6 +474,9 @@ final class Browser: NSObject, ObservableObject {
                 guard let self, let tab, self.peek == nil, self.zapping == nil, self.tabs.contains(tab) else { return }
                 self.peek(url, from: tab)
             })
+        }
+        if !tab.web.gestureRecognizers.orEmpty.contains(where: { $0 is Swiper }) {
+            tab.web.addGestureRecognizer(Swiper(web: tab.web))
         }
         let controller = tab.web.configuration.userContentController
         controller.removeScriptMessageHandler(forName: Zap.handler)

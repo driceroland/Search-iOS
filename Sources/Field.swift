@@ -15,6 +15,15 @@ struct Field: View {
     @State private var shake: CGFloat = 0
     @State private var refused = false
     @State private var drop: CGFloat = 0
+    @ObservedObject private var prefs = Prefs.shared
+    /// New tab's pages, with "Swipe left for all bookmarks": 0 the usual
+    /// one, 1 every bookmark. `slide` is the finger's way between them.
+    @State private var page = 0
+    @State private var slide: CGFloat = 0
+    @State private var across: CGFloat = 390
+    /// Which way the drag went first: down puts the field away, sideways
+    /// turns New tab's page. Decided once per drag.
+    @State private var sideways: Bool?
     /// The address it opens on is selected, as in Safari: the first letter
     /// typed replaces it, and a tap places the caret to edit it instead.
     /// Done by the text field itself (select all), never through SwiftUI's
@@ -38,7 +47,7 @@ struct Field: View {
                     .transition(.scale(0.98, anchor: .bottom).combined(with: .opacity))
             } else if blank, browser.typed.isEmpty {
                 // A new tab: where one usually goes, ready to be tapped.
-                Start(browser: browser)
+                starts
                     .transition(.opacity)
             }
 
@@ -46,13 +55,37 @@ struct Field: View {
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { across = $0 }
         .offset(y: drop)
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onChanged { value in
-                    drop = max(0, value.translation.height)
+                    if sideways == nil {
+                        sideways = paged && abs(value.translation.width) > abs(value.translation.height)
+                    }
+                    if sideways == true {
+                        var x = value.translation.width
+                        // Past either end it gives a little, and no more.
+                        if (page == 0 && x > 0) || (page == 1 && x < 0) { x *= 0.22 }
+                        slide = x
+                    } else {
+                        drop = max(0, value.translation.height)
+                    }
                 }
                 .onEnded { value in
+                    defer { sideways = nil }
+                    if sideways == true {
+                        let landing = value.translation.width + value.velocity.width * 0.15
+                        var next = page
+                        if page == 0, landing < -across * 0.22 { next = 1 }
+                        if page == 1, landing > across * 0.22 { next = 0 }
+                        if next != page { Feel.cross() }
+                        withAnimation(still ? Motion.quick : Motion.settle) {
+                            page = next
+                            slide = 0
+                        }
+                        return
+                    }
                     let landing = value.translation.height + value.velocity.height * 0.15
                     if landing > 90 {
                         browser.dismiss()
@@ -64,6 +97,8 @@ struct Field: View {
         // it's raised and gives it back when it's put away.
         .onChange(of: browser.editing, initial: true) { _, raised in
             typing = raised
+            // Each New tab opens on its usual page.
+            if !raised { page = 0; slide = 0 }
             // Put away, the field forgets a refusal: the next tab's field
             // starts plain.
             if !raised, refused { refused = false }
@@ -95,6 +130,55 @@ struct Field: View {
         .animation(Motion.settle, value: browser.siteOffer)
         .animation(Motion.quick, value: browser.site)
         .animation(Motion.settle, value: browser.searches)
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.papered) private var papered
+
+    /// New tab has a second page: turned on, and nothing typed.
+    private var paged: Bool {
+        prefs.startPages && blank && browser.typed.isEmpty
+            && browser.offers.isEmpty && browser.searches.isEmpty && browser.siteOffer == nil
+    }
+
+    /// New tab's tiles; with the second page on, every bookmark one swipe
+    /// to the left, and two dots to say so.
+    @ViewBuilder private var starts: some View {
+        if prefs.startPages {
+            VStack(spacing: 12) {
+                ZStack(alignment: .bottom) {
+                    Start(browser: browser)
+                        .offset(x: -CGFloat(page) * across + slide)
+                        .opacity(page == 0 || slide != 0 ? 1 : 0)
+                        .accessibilityHidden(page != 0)
+                    Start(browser: browser, all: true)
+                        .offset(x: CGFloat(1 - page) * across + slide)
+                        .opacity(page == 1 || slide != 0 ? 1 : 0)
+                        .accessibilityHidden(page != 1)
+                }
+                HStack(spacing: 7) {
+                    ForEach(0..<2, id: \.self) { index in
+                        Circle()
+                            .fill(papered ? Color.white.opacity(index == page ? 1 : 0.45) : (index == page ? Palette.ink : Palette.muted.opacity(0.45)))
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    Feel.tick()
+                    withAnimation(still ? Motion.quick : Motion.settle) { page = 1 - page }
+                }
+                .accessibilityElement()
+                .accessibilityLabel(page == 0 ? "New tab" : "Bookmarks")
+                .accessibilityHint("Shows the other page")
+                .accessibilityAddTraits(.isButton)
+            }
+            // The whole of it takes the swipe, between the tiles too.
+            .contentShape(Rectangle())
+        } else {
+            Start(browser: browser)
+        }
     }
 
     private var offers: some View {
@@ -260,6 +344,9 @@ struct Field: View {
 /// none yet: no sponsored tiles, no news.
 struct Start: View {
     @ObservedObject var browser: Browser
+    /// New tab's second page: every bookmark, not only the first eight,
+    /// and nothing else.
+    var all = false
     @ObservedObject private var bookmarks = Bookmarks.shared
     @ObservedObject private var prefs = Prefs.shared
     @State private var icons: [String: UIImage] = [:]
@@ -274,7 +361,7 @@ struct Start: View {
             guard let raw = mark.url, URL(string: raw) != nil else { return false }
             return seen.insert(raw).inserted
         }
-        .prefix(8)
+        .prefix(all ? 24 : 8)
         .map { $0 }
     }
 
@@ -295,8 +382,20 @@ struct Start: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if prefs.startBookmarks, !marks.isEmpty { bookmarksGroup }
-            if prefs.startOften, !often.isEmpty { group("Often visited", often, removable: true) }
+            if all {
+                if marks.isEmpty {
+                    Text("Bookmarks you add show up here.")
+                        .font(.scaled(14))
+                        .modifier(OverPaper(muted: true))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 30)
+                } else {
+                    bookmarksGroup
+                }
+            } else {
+                if prefs.startBookmarks, !marks.isEmpty { bookmarksGroup }
+                if prefs.startOften, !often.isEmpty { group("Often visited", often, removable: true) }
+            }
         }
         .padding(.horizontal, 6)
         .padding(.bottom, 8)
@@ -306,10 +405,25 @@ struct Start: View {
 
     private var bookmarksGroup: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Bookmarks")
-                .font(.scaled(13, weight: .medium))
-                .foregroundStyle(Palette.muted)
-                .padding(.leading, 8)
+            HStack {
+                Text("Bookmarks")
+                    .font(.scaled(13, weight: .medium))
+                    .modifier(OverPaper(muted: true))
+                Spacer()
+                if all {
+                    Button {
+                        Feel.tick()
+                        browser.bookmarkFolder = nil
+                        browser.showingBookmarks = true
+                    } label: {
+                        Text("Edit")
+                            .font(.scaled(13, weight: .medium))
+                            .modifier(OverPaper())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 12) {
                 ForEach(marks) { mark in
                     if let raw = mark.url, let url = URL(string: raw) {
@@ -340,7 +454,7 @@ struct Start: View {
                 .glass(RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: !still, else: Palette.wash)
             Text(title)
                 .font(.scaled(11.5))
-                .foregroundStyle(Palette.ink)
+                .modifier(OverPaper())
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
@@ -396,7 +510,7 @@ struct Start: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(.scaled(13, weight: .medium))
-                .foregroundStyle(Palette.muted)
+                .modifier(OverPaper(muted: true))
                 .padding(.leading, 8)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 12) {
                 ForEach(sites) { site in tile(site, removable: removable) }

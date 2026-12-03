@@ -6,7 +6,52 @@ import LocalAuthentication
 // whatever has the caret.
 
 final class Shortcuts: UIResponder, UIApplicationDelegate {
-    @MainActor static weak var browser: Browser?
+    @MainActor static weak var browser: Browser? {
+        didSet {
+            // A quick action that launched the app: done once Search is there.
+            guard browser != nil, let waiting = pendingQuick else { return }
+            pendingQuick = nil
+            quick(waiting)
+        }
+    }
+
+    // MARK: - the app icon held
+
+    /// The app icon held on the Home Screen: a private tab or a new one,
+    /// straight away (Lens has it; Kalyan, 3 Dec). Said here, in the app,
+    /// so they read in the iPhone's language.
+    @MainActor static func offerQuickActions() {
+        UIApplication.shared.shortcutItems = [
+            UIApplicationShortcutItem(
+                type: Quick.privateTab, localizedTitle: String(localized: "New Private Tab"),
+                localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "eyeglasses")
+            ),
+            UIApplicationShortcutItem(
+                type: Quick.newTab, localizedTitle: String(localized: "New Tab"),
+                localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "plus")
+            ),
+        ]
+    }
+
+    enum Quick {
+        static let privateTab = "com.officecommun.search.private"
+        static let newTab = "com.officecommun.search.new"
+    }
+
+    @MainActor private static var pendingQuick: String?
+
+    @MainActor static func quick(_ type: String) {
+        guard let browser else { pendingQuick = type; return }
+        guard type == Quick.privateTab || type == Quick.newTab else { return }
+        browser.showingTabs = false
+        browser.newTab(private: type == Quick.privateTab)
+    }
+
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = QuickScene.self
+        return configuration
+    }
 
     /// Portrait, the way the app is drawn, except while a video fills the
     /// screen: then the phone can be turned.
@@ -99,6 +144,19 @@ final class Shortcuts: UIResponder, UIApplicationDelegate {
                 if b.tabs.indices.contains(index) { b.select(b.tabs[index]) }
             }
         }
+    }
+}
+
+/// Only there for the app icon's quick actions: SwiftUI keeps the window.
+final class QuickScene: UIResponder, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let item = options.shortcutItem else { return }
+        MainActor.assumeIsolated { Shortcuts.quick(item.type) }
+    }
+
+    func windowScene(_ scene: UIWindowScene, performActionFor item: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        MainActor.assumeIsolated { Shortcuts.quick(item.type) }
+        completionHandler(true)
     }
 }
 

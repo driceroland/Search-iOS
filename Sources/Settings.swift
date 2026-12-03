@@ -44,6 +44,8 @@ struct Settings: View {
                 Section {
                     Toggle("Bookmarks", isOn: $prefs.startBookmarks).tint(.green)
                     Toggle("Often visited", isOn: $prefs.startOften).tint(.green)
+                    Toggle("Swipe left for all bookmarks", isOn: $prefs.startPages).tint(.green)
+                    WallpaperRow()
                 } header: {
                     Text("On New tab")
                 }
@@ -111,9 +113,10 @@ struct Settings: View {
                 Section {
                     Toggle("Reload button", isOn: $prefs.reloadButton).tint(.green)
                     Toggle("Hide the bar while scrolling", isOn: $prefs.hideBar).tint(.green)
+                    Toggle("Swipe anywhere to go back", isOn: $prefs.swipeAnywhere).tint(.green)
                     Toggle("Dark pages", isOn: $prefs.darkPages).tint(.green)
                 } footer: {
-                    Text("Dark pages: light sites go dark with Search.")
+                    Text("Swipe anywhere: right for back, left for forward, from anywhere on the page. Dark pages: light sites go dark with Search.")
                 }
 
                 if browser.roomy {
@@ -129,8 +132,9 @@ struct Settings: View {
                     Button("Clear Cookies and Website Data", role: .destructive) {
                         askingData = true
                     }
+                    Toggle("Fire button", isOn: $prefs.fireButton).tint(.green)
                 } footer: {
-                    Text("History and site data stay on this iPhone, even with sync on.")
+                    Text("History and site data stay on this iPhone, even with sync on. Fire button: a flame in the bar closes every tab but your pins and clears history and website data, in one tap.")
                 }
 
                 Section {
