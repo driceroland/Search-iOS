@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Search</string>
+    <string name="shortcut_new_tab">New Tab</string>
+    <string name="shortcut_new_private_tab">New Private Tab</string>
+</resources>
