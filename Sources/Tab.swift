@@ -65,12 +65,30 @@ enum Scrolled {
     case rest
 }
 
+/// A web view that can drop its side safe-area insets on an iPhone Duo so
+/// pages without `viewport-fit=cover` fill the screen instead of leaving an
+/// 84-point margin beside the camera column. WebKit re-reads `safeAreaInsets`
+/// from `safeAreaInsetsDidChange()`, so changing `wide` notifies it there.
+final class PageView: WKWebView {
+    var wide = false {
+        didSet {
+            guard wide != oldValue else { return }
+            safeAreaInsetsDidChange()
+        }
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        let base = super.safeAreaInsets
+        return wide ? UIEdgeInsets(top: base.top, left: 0, bottom: base.bottom, right: 0) : base
+    }
+}
+
 @MainActor
 final class Tab: NSObject, ObservableObject, Identifiable {
     let id = UUID()
     /// The name its picture is kept under between launches.
     let key: String
-    let web: WKWebView
+    let web: PageView
 
     @Published private(set) var title = ""
     @Published private(set) var address: URL?
@@ -174,7 +192,7 @@ final class Tab: NSObject, ObservableObject, Identifiable {
     ) {
         self.isPrivate = isPrivate
         self.key = key
-        web = WKWebView(frame: .zero, configuration: configuration ?? Web.configuration())
+        web = PageView(frame: .zero, configuration: configuration ?? Web.configuration())
         super.init()
         web.allowsBackForwardNavigationGestures = true
         // See-through until the page has drawn: an empty web view paints
@@ -461,7 +479,8 @@ final class Tab: NSObject, ObservableObject, Identifiable {
         DispatchQueue.main.async { [weak self] in self?.web.obscuredContentInsets = insets }
     }
 
-    func cover(top: CGFloat, bottom: CGFloat, least: CGFloat, most: CGFloat) {
+    func cover(top: CGFloat, bottom: CGFloat, least: CGFloat, most: CGFloat, wide: Bool = false) {
+        web.wide = wide
         if #available(iOS 26.0, *) {
             let insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
             if web.obscuredContentInsets != insets { web.obscuredContentInsets = insets }

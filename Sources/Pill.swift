@@ -39,8 +39,6 @@ struct Pill: View {
     /// page, or New tab over the tabs, opens without a trip to the switch
     /// at the top of the tabs.
     var newKind: (Bool) -> Void = { _ in }
-    /// The Duo's column beside the camera, where Back and Tabs stand.
-    var rail = Rail()
     var bookmarks: () -> Void = {}
     /// Over the tabs, when another device has tabs open: Tabs turns into
     /// Other devices instead of leaving its room to New tab.
@@ -69,18 +67,15 @@ struct Pill: View {
             let small = min(full, nameWidth + 36)
             // Folded: just round the name.
             let folded = 16 + (full - small) / 2
-            // Open: between the two buttons; with a rail, from the far edge
-            // to the rail, its buttons standing in it.
+            // Open: between Back and Tabs along the bottom, on every iPhone
+            // including the Duo.
             let between = 16 + Metrics.pill + 8
-            let openL = rail.on ? (rail.leading ? rail.width + 8 : 16) : between
-            let openR = rail.on ? (rail.leading ? 16 : rail.width + 8) : between
-            let l0 = openL + (folded - openL) * f
-            let r0 = openR + (folded - openR) * f
+            let l0 = between + (folded - between) * f
+            let r0 = between + (folded - between) * f
             // Over the tabs, Tabs' room is the pill's: New tab reaches the
             // edge where the thumb that opened the tabs already is.
-            let tabsLeading = rail.on && rail.leading
-            let l = tabsLeading ? l0 + (16 - l0) * morph : l0
-            let r = tabsLeading || keepsRight ? r0 : r0 + (16 - r0) * morph
+            let l = l0
+            let r = keepsRight ? r0 : r0 + (16 - r0) * morph
             ZStack(alignment: .bottom) {
                 address
                     .padding(.leading, l)
@@ -116,26 +111,15 @@ struct Pill: View {
         })
     }
 
-    /// Back and Tabs: either side of the pill on an iPhone; one over the
-    /// other in the rail on a Duo, Tabs at the foot by the thumb. They stay
+    /// Back and Tabs, either side of the pill along the bottom. They stay
     /// where they are and leave outward, fading, as the pill closes in.
-    @ViewBuilder private var buttons: some View {
-        if rail.on {
-            // Tabs alone here: Back stands up the rail on its own (RailBack).
-            // Drawn from here, offset above the bar, it showed but no tap
-            // ever reached it, outside the bar's own frame.
-            tabsButton
-            .padding(rail.edge, rail.inset)
-            .offset(x: 28 * f * rail.out)
-            .frame(maxWidth: .infinity, alignment: rail.alignment)
-        } else {
-            HStack(spacing: 0) {
-                back.offset(x: -28 * f)
-                Spacer(minLength: 0)
-                tabsButton.offset(x: 28 * f)
-            }
-            .padding(.horizontal, 16)
+    private var buttons: some View {
+        HStack(spacing: 0) {
+            back.offset(x: -28 * f)
+            Spacer(minLength: 0)
+            tabsButton.offset(x: 28 * f)
         }
+        .padding(.horizontal, 16)
     }
 
     /// Back on a page, Bookmarks over the tabs: one button, its icon turning.
@@ -157,8 +141,9 @@ struct Pill: View {
     /// Gone, not only see-through, once the pill has taken its place: in
     /// the glass container a see-through button kept its glass, sat at the
     /// end of New tab and, tapped, opened one more new tab.
-    /// Tabs stays, as Other devices, over the tabs: not on a Duo's rail.
-    private var keepsRight: Bool { others != nil && !rail.on }
+    /// Tabs stays, as Other devices, over the tabs when another device has
+    /// tabs open.
+    private var keepsRight: Bool { others != nil }
 
     @ViewBuilder private var tabsButton: some View {
         if keepsRight, let others {
@@ -842,40 +827,5 @@ struct Handover: ViewModifier, Animatable {
         return content
             .opacity(Double(leaving ? max(0, 1 - p * 2) : max(0, p * 2 - 1)))
             .scaleEffect(leaving ? 1 - shrink * p : 1 - shrink + shrink * p)
-    }
-}
-
-/// Back, standing up a Duo's rail under the clock, where a thumb reaches
-/// it; Bookmarks over the tabs, its icon turning as the bar's do.
-struct RailBack: View {
-    @ObservedObject var tab: Tab
-    let morph: CGFloat
-    let over: Bool
-    let bookmarks: () -> Void
-
-    var body: some View {
-        ZStack {
-            Image(systemName: "chevron.left")
-                .modifier(Handover(t: morph, leaving: true, shrink: 0.3))
-            Image(systemName: "book")
-                .modifier(Handover(t: morph, leaving: false, shrink: 0.3))
-        }
-        .font(.scaled(17, weight: .medium))
-        .foregroundStyle(.primary)
-        .opacity(tab.canGoBack || over ? 1 : 0.35 + 0.65 * Double(morph))
-        .frame(width: Metrics.pill, height: Metrics.pill)
-        .glass(Circle(), interactive: true, else: .clear)
-        .background { if #unavailable(iOS 26.0) { Glass(shape: Circle()) } }
-        .contentShape(Circle())
-        .onTapGesture {
-            if over {
-                bookmarks()
-            } else if tab.canGoBack {
-                Feel.tick()
-                tab.back()
-            }
-        }
-        .accessibilityLabel(morph > 0.5 ? "Bookmarks" : "Back")
-        .accessibilityAddTraits(.isButton)
     }
 }

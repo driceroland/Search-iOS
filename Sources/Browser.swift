@@ -106,6 +106,16 @@ final class Browser: NSObject, ObservableObject {
     var safe = EdgeInsets() { didSet { if safe != oldValue { cover(); rail = Rail.of(safe) } } }
     /// The column beside the camera, where the Duo's screens have one.
     @Published private(set) var rail = Rail()
+    /// Whether this iPhone has a hinge (iPhone Duo), learned at launch so
+    /// pages run the full width under the camera column without affecting
+    /// other iPhones.
+    private(set) var foldable = false
+
+    func markFoldable() {
+        guard !foldable else { return }
+        foldable = true
+        cover()
+    }
 
     private var bag = Set<AnyCancellable>()
     private var saving = false
@@ -457,13 +467,13 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func cover(_ tab: Tab) {
-        guard safe.bottom > 0 || safe.top > 0 else { return }
+        guard safe.bottom > 0 || safe.top > 0 || foldable else { return }
         let foot = Metrics.foot(safe.bottom)
         let least = Metrics.footFolded(safe.bottom)
         // As in Safari: what the bar covers follows the bar as it folds, so
         // a page's fixed button at the bottom goes down with it.
         let now = foot - (foot - least) * chrome.fold
-        tab.cover(top: safe.top, bottom: now, least: least, most: foot)
+        tab.cover(top: safe.top, bottom: now, least: least, most: foot, wide: foldable)
     }
 
     private func prepare(_ tab: Tab) {
