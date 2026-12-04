@@ -12,6 +12,20 @@
 # Output in $REC (default: /tmp/search-ios-rec/NAME): video.mp4, frames/*.png
 # (full size), strip-*.png (12 frames a strip, numbered).
 set -e
+
+usage() {
+  printf 'Usage: %s {start|stop} NAME\nNAME must be a single recording directory name.\n' "$0" >&2
+  exit 2
+}
+
+if (( $# != 2 )) || [[ "$1" != start && "$1" != stop ]]; then
+  usage
+fi
+# Keep cleanup and stop scoped to one recording directory.
+case "$2" in
+  ""|.|..|*/*) usage ;;
+esac
+
 D=${SIM:-015CFB2F-C2F0-4931-9948-1FDDD1FA07A5}
 NAME=$2
 OUT=${REC:-/tmp/search-ios-rec}/$NAME
