@@ -283,8 +283,15 @@ final class Keyboard: ObservableObject {
                 let hiding = note.name == UIResponder.keyboardWillHideNotification
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    let screen = UIScreen.main.bounds.height
-                    let reach = hiding ? 0 : max(0, screen - end.minY)
+                    let reach: CGFloat
+                    if hiding || end.isEmpty {
+                        reach = 0
+                    } else if let window = Keyboard.window() {
+                        let local = window.screen.coordinateSpace.convert(end, to: window)
+                        reach = max(0, window.bounds.maxY - local.minY)
+                    } else {
+                        reach = 0
+                    }
                     if duration > 0 { self.duration = duration }
                     Keyboard.shown = reach > 0
                     if reach == 0, Keyboard.fieldUp, self.height > 0 { Keyboard.held = true }
@@ -334,6 +341,15 @@ final class Keyboard: ObservableObject {
                 }
             }
         }
+    }
+
+    /// The window that holds the keyboard: the first responder's own if there
+    /// is one, else the foreground key window.
+    private static func window() -> UIWindow? {
+        if let view = Responder.current() as? UIView, let win = view.window { return win }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let active = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        return active?.windows.first(where: \.isKeyWindow) ?? active?.windows.first
     }
 
     /// Whether a text field or text view in the app is first responder now.

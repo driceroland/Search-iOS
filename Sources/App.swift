@@ -110,8 +110,8 @@ struct ContentView: View {
         GeometryReader { geo in
             let width = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
             // The page has the whole width, a Duo's camera column included:
-            // Back and Tabs float over it there on glass, the clock put away
-            // (testers asked; Lens does the same).
+            // the clock is put away so the page runs under it (testers asked;
+            // Lens does the same), while Back and Tabs stay along the bottom.
             let rail = browser.rail
             let pageWidth = width
             let pageX: CGFloat = 0
@@ -207,9 +207,6 @@ struct ContentView: View {
                         newTab: { Feel.tick(); browser.newTab(private: browser.privateView) },
                         newPrivate: browser.privateView,
                         newKind: { browser.newTab(private: $0) },
-                        rail: browser.rail,
-                        // Back stands up the rail, under the clock, where a
-                        // thumb reaches it as in Safari.
                         bookmarks: { browser.showingBookmarks = true },
                         others: othersOpen ? { Feel.tick(); browser.showingOthers = true } : nil,
                         fire: { browser.askingFire = true }
@@ -227,23 +224,9 @@ struct ContentView: View {
                 if let zap = browser.zapping {
                     ZapBar(browser: browser, zap: zap)
                         .padding(.horizontal, 12)
-                        .padding(rail.on ? rail.edge : [], rail.on ? rail.width - 8 : 0)
                         .padding(.bottom, 8)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
-                // Back up the Duo's rail, under the clock: a view of its
-                // own, placed from the top, so its taps are its own.
-                if rail.on, let tab = browser.active {
-                    RailBack(tab: tab, morph: max(0, min(1, lift)), over: browser.showingTabs) {
-                        browser.showingBookmarks = true
-                    }
-                    .padding(rail.edge, rail.inset)
-                    .padding(.top, Self.railBack - geo.safeAreaInsets.top)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: rail.leading ? .topLeading : .topTrailing)
-                    .opacity(browser.finding || browser.editing || browser.zapping != nil ? 0 : 1)
-                    .allowsHitTesting(!landing && !browser.finding && !browser.editing && browser.zapping == nil)
                 }
 
                 // Always there, shown by scale and opacity: put in and taken
@@ -280,26 +263,30 @@ struct ContentView: View {
                         .animation(Motion.quick, value: papered)
                 }
 
-                Field(browser: browser, space: space)
-                    // White words over a wallpaper, whatever the look.
-                    .environment(\.colorScheme, papered ? .dark : systemScheme)
-                    .environment(\.papered, papered)
-                    // Above the keyboard, by the keyboard's own measure: this
-                    // view ignores it, so nothing else moves when it comes
-                    // and goes.
-                    .padding(.bottom, max(0, keyboard.height - geo.safeAreaInsets.bottom))
-                    .opacity(browser.editing ? 1 : 0)
-                    .allowsHitTesting(browser.editing)
-                    .accessibilityHidden(!browser.editing)
+                // Laid over a clear view the stack's size: a tall keyboard
+                // offset during a Duo panel switch must not stretch the root
+                // stack and push the pill off screen.
+                Color.clear
+                    .overlay(alignment: .bottom) {
+                        Field(browser: browser, space: space)
+                            // White words over a wallpaper, whatever the look.
+                            .environment(\.colorScheme, papered ? .dark : systemScheme)
+                            .environment(\.papered, papered)
+                            // Above the keyboard, by the keyboard's own measure:
+                            // this view ignores it, so nothing else moves when
+                            // it comes and goes.
+                            .padding(.bottom, max(0, keyboard.height - geo.safeAreaInsets.bottom))
+                            .opacity(browser.editing ? 1 : 0)
+                            .allowsHitTesting(browser.editing)
+                            .accessibilityHidden(!browser.editing)
+                    }
 
                 // A download under way, or just arrived: a round button
                 // over Tabs, by the thumb, there only while it matters.
                 DownloadButton()
-                    .padding(.trailing, rail.on && !rail.leading ? (rail.width - 44) / 2 : 18)
-                    .padding(.leading, rail.on && rail.leading ? (rail.width - 44) / 2 : 18)
+                    .padding(.trailing, 18)
                     .padding(.bottom, Metrics.pill + 22)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity,
-                           alignment: rail.on && rail.leading ? .bottomLeading : .bottomTrailing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .opacity(browser.editing || browser.showingTabs || browser.holding || browser.finding || browser.zapping != nil ? 0 : 1)
                     .allowsHitTesting(browser.zapping == nil)
                     .animation(Motion.quick, value: browser.showingTabs)
@@ -332,13 +319,16 @@ struct ContentView: View {
                 }
             }
             // The whole width, the camera's column included: what sits in
-            // it (the Duo's rail) is placed there by hand. Left to the safe
-            // area, the page (wider than it) pushed everything aside and
-            // left a grey strip at the other edge.
+            // it (the tabs screen's column) is placed there by hand. Left to
+            // the safe area, the page (wider than it) pushed everything aside
+            // and left a grey strip at the other edge.
             .ignoresSafeArea(.container, edges: .horizontal)
-            // On a closed Duo the clock and battery are put away, as in Lens:
-            // the page runs under the camera's column.
-            .statusBarHidden(rail.on)
+            // On a Duo with a vertical bar at the side, the clock and battery
+            // are put away. Driven from the system's own toolbar edge rather
+            // than the safe area: unfolding zeroed the side inset, which
+            // brought the bar back, which restored the inset, freezing the
+            // app until the 5-second watchdog killed it.
+            .modifier(DuoStatusBar(fallback: rail.on) { browser.markFoldable() })
             // The pill becomes the field, and the field the pill, on the
             // keyboard's curve and in its time.
             .animation(still ? Motion.quick : keyboard.curve, value: browser.editing)
@@ -514,17 +504,6 @@ struct ContentView: View {
             }
         }
     }
-
-    /// Where the page zooms to when the tabs come up: its card's picture,
-    /// while tabs are cards and it has one.
-    /// One layer of the tabs screen, the whole screen's size, never more: a
-    /// taller one grew the stack, and the field above the keyboard slid down.
-    /// Where Back stands in the rail, from the screen's top: under the
-    /// camera, the clock and the signal, with room for the camera's pill to
-    /// grow. A live activity or the camera in use (a call, a delivery)
-    /// stretches it and pushes the clock and signal down about 34 points:
-    /// at 170 they came over Back (27 Nov, two testers).
-    static let railBack: CGFloat = 210
 
     /// Before iOS 26 WebKit can't be told what the pill covers, so a page's
     /// fixed menu at the bottom slid under it (TestFlight, iOS 18.7): there
@@ -895,4 +874,67 @@ private struct HideOnScroll: ViewModifier {
             .allowsHitTesting(gone < 0.9)
     }
 }
+
+/// Hides the clock and battery when a Duo shows a vertical bar at the side,
+/// read from the system rather than the safe area so unfolding never loops
+/// between hiding the bar and losing the side inset. Also watches for a hinge
+/// so Duo pages can run the full width under the camera column.
+private struct DuoStatusBar: ViewModifier {
+    let fallback: Bool
+    let onFoldable: () -> Void
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            content.modifier(RailStatusBar(onFoldable: onFoldable))
+        } else {
+            content.statusBarHidden(fallback)
+        }
+        #else
+        content.statusBarHidden(fallback)
+        #endif
+    }
+}
+
+#if compiler(>=6.4)
+@available(iOS 27.1, *)
+private struct RailStatusBar: ViewModifier {
+    @Environment(\.toolbarVerticalEdge) private var edge
+    let onFoldable: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .statusBarHidden(edge != nil)
+            .background(Hinge(onFoldable: onFoldable).allowsHitTesting(false))
+    }
+}
+
+@available(iOS 27.1, *)
+private struct Hinge: UIViewRepresentable {
+    let onFoldable: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFoldable: onFoldable) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        let interaction = UIHingeInteraction { [weak coordinator = context.coordinator] _, update in
+            guard let hinge = update.hinge, hinge.status != .unknown else { return }
+            DispatchQueue.main.async { coordinator?.onFoldable() }
+        }
+        view.addInteraction(interaction)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onFoldable = onFoldable
+    }
+
+    final class Coordinator {
+        var onFoldable: () -> Void
+        init(onFoldable: @escaping () -> Void) { self.onFoldable = onFoldable }
+    }
+}
+#endif
 
