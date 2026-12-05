@@ -265,6 +265,17 @@ final class Browser: NSObject, ObservableObject {
         remember()
     }
 
+    /// Drops an untouched new tab when leaving it for another tab.
+    private func dropBlank(leaving next: Tab) {
+        guard let here = active, here.isBlank, here.pin == nil, here.id != next.id else { return }
+        tabs.removeAll { $0.id == here.id }
+        here.close()
+        if here.isPrivate, !tabs.contains(where: \.isPrivate) {
+            Web.forgetPrivate()
+            locked = false
+        }
+    }
+
     func select(_ tab: Tab) {
         // Picked from the tabs: the page was pictured as it went into its
         // card, and is hidden under that picture now, so pictured again it
@@ -273,6 +284,7 @@ final class Browser: NSObject, ObservableObject {
         showingTabs = false
         guard tab.id != activeID else { return }
         if !fromTabs { active?.capture() }
+        dropBlank(leaving: tab)
         tab.seen = Date()
         activeID = tab.id
         editing = false
@@ -398,6 +410,7 @@ final class Browser: NSObject, ObservableObject {
     /// way: the tabs stay, for now.
     func hold(_ tab: Tab) {
         guard tab.id != activeID else { return }
+        dropBlank(leaving: tab)
         tab.seen = Date()
         activeID = tab.id
         editing = false
