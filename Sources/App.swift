@@ -179,6 +179,20 @@ struct ContentView: View {
                     .allowsHitTesting(false)
                     .ignoresSafeArea()
 
+                // The sticky notes open on this page, across its top, under
+                // the clock: there only while the page is the page.
+                if let tab = browser.active {
+                    Color.clear
+                        .overlay(alignment: .top) {
+                            Stickies(browser: browser, tab: tab, height: page.height)
+                                .padding(.top, geo.safeAreaInsets.top + 6)
+                                .padding(rail.on ? rail.edge : [], rail.on ? rail.width : 0)
+                        }
+                        .ignoresSafeArea()
+                        .opacity(lift == 0 && !browser.showingTabs && !browser.editing ? 1 : 0)
+                        .allowsHitTesting(lift == 0 && !browser.showingTabs && !browser.editing)
+                }
+
                 // The buttons along the top, coming down over the page.
                 sheet(.chrome, size: CGSize(width: width, height: geo.size.height), screen: page, pageX: pageX)
 
@@ -209,7 +223,8 @@ struct ContentView: View {
                         newKind: { browser.newTab(private: $0) },
                         bookmarks: { browser.showingBookmarks = true },
                         others: othersOpen ? { Feel.tick(); browser.showingOthers = true } : nil,
-                        fire: { browser.askingFire = true }
+                        fire: { browser.askingFire = true },
+                        browser: browser
                     )
                     .modifier(HideOnScroll(chrome: browser.chrome, over: browser.showingTabs))
                     .opacity(browser.finding || browser.editing || browser.zapping != nil ? 0 : 1)
@@ -428,6 +443,9 @@ struct ContentView: View {
         .sheet(isPresented: $browser.showingBookmarks) {
             BookmarksView(browser: browser)
         }
+        .sheet(isPresented: $browser.showingNotes) {
+            NotesList(browser: browser)
+        }
         .sheet(isPresented: $browser.showingOthers) {
             OtherTabs(browser: browser)
         }
@@ -462,6 +480,8 @@ struct ContentView: View {
             if let address = UserDefaults.standard.string(forKey: "open"), let url = URL(string: address) {
                 browser.open(url)
             }
+            // `-notesIn` / `-notesOut`: sticky notes in and out without iCloud.
+            Sync.shared.notesTestRun()
             // `-settings YES` opens Settings; `-look dark` then `-relook system`
             // switches the appearance while it's open, as a person would.
             // `-newtabs N` opens N new tabs, one every 3 seconds, as a person

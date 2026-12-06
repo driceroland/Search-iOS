@@ -12,7 +12,8 @@ import CloudKit
 //
 // Each thing is the newest version of it, whole: the latest change wins.
 // The first time a device joins, its pins and bookmarks are added to what
-// is already there rather than written over it.
+// is already there rather than written over it. Sticky notes are the one
+// exception: `notes` is merged note by note, never taken whole (Notes.swift).
 
 // MARK: - the shapes, the Mac's
 
@@ -220,7 +221,105 @@ final class Sync: NSObject, ObservableObject {
             putBookmarks(Bookmarks.shared.roots)
         }
         put("settings", Prefs.shared.shared)
+        offerNotes()
     }
+
+    // MARK: sticky notes
+
+    /// The notes, offered: iCloud's merged into this iPhone's first, note by
+    /// note, so what goes up is everything either side knows, in parts as
+    /// the Mac cuts them. Nothing while notes are off here, or before the
+    /// first fetch; no record until there is a note, here or there.
+    func offerNotes() {
+        #if DEBUG
+        writeNotesOut()
+        #endif
+        guard let engine, meta.joined, Prefs.shared.stickyNotes else { return }
+        let kept = Sync.notesParts(in: meta.values)
+        let theirs = kept.flatMap { (try? JSONDecoder().decode([PageNote].self, from: $0.data)) ?? [] }
+        let notes = StickyNotes.shared
+        notes.adopt(theirs)
+        let merged = notes.all
+        guard !merged.isEmpty || !kept.isEmpty else { return }
+        // The same list the parts already say, however they were cut: nothing.
+        if StickyNotes.merged([theirs]) == merged { return }
+        let parts = Sync.splitNotes(merged)
+        for (n, data) in parts.enumerated() { putData(Sync.notesKey(n + 1), data) }
+        for part in kept.map(\.key) where (Sync.notesPart(part) ?? 0) > parts.count {
+            meta.values[part] = nil
+            meta.at[part] = nil
+            engine.state.add(pendingRecordZoneChanges: [.deleteRecord(Sync.record(part))])
+        }
+        save()
+    }
+
+    /// Pictures a note here names that never came (one that came before
+    /// this iPhone kept pictures, say): fetched once, by name.
+    func fetchPictures(_ ids: [UUID]) {
+        guard engine != nil else { return }
+        let missing = ids.filter { !StickyNotes.shared.pictures.has($0) && !asked.contains($0) }
+        guard !missing.isEmpty else { return }
+        asked.formUnion(missing)
+        let database = CKContainer(identifier: Sync.containerID).privateCloudDatabase
+        let names = missing.map { Sync.record(Sync.pictureKey($0)) }
+        Task {
+            guard let results = try? await database.records(for: names) else { return }
+            for (id, result) in results {
+                guard let record = try? result.get(), let data = record.encryptedValues["data"] as? Data,
+                      let picture = Sync.pictureID(id.recordName) else { continue }
+                StickyNotes.shared.pictures.put(picture, data)
+            }
+        }
+    }
+
+    private var asked: Set<UUID> = []
+
+    /// `notes`, then `notes.2`, `notes.3`… as the Mac names them.
+    static func notesKey(_ part: Int) -> String { part <= 1 ? "notes" : "notes.\(part)" }
+
+    static func notesPart(_ key: String) -> Int? {
+        if key == "notes" { return 1 }
+        guard key.hasPrefix("notes."), let part = Int(key.dropFirst("notes.".count)), part >= 2 else { return nil }
+        return part
+    }
+
+    static func notesParts(in values: [String: Data]) -> [(key: String, data: Data)] {
+        values.compactMap { key, data in notesPart(key).map { ($0, key, data) } }
+            .sorted { $0.0 < $1.0 }.map { ($0.1, $0.2) }
+    }
+
+    /// A list of notes as the records that hold them, in its order, each
+    /// filled up to the budget: byte for byte as the Mac cuts it.
+    static func splitNotes(_ notes: [PageNote], budget: Int = recordBudget) -> [Data] {
+        var parts: [[PageNote]] = [[]]
+        var used = 2
+        for note in notes {
+            let size = ((try? encoder.encode(note))?.count ?? 0) + 1
+            if used + size > budget, !(parts.last?.isEmpty ?? true) {
+                parts.append([])
+                used = 2
+            }
+            parts[parts.count - 1].append(note)
+            used += size
+        }
+        return parts.compactMap { (try? encoder.encode($0)).flatMap(canonical) }
+    }
+
+    /// JSON as the Mac compares it: sorted keys, slashes as they are.
+    static func canonical(_ data: Data) -> Data? {
+        guard let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
+    }
+
+    static func pictureKey(_ id: UUID) -> String { "noteimage." + id.uuidString }
+
+    static func pictureID(_ key: String) -> UUID? {
+        guard key.hasPrefix("noteimage.") else { return nil }
+        return UUID(uuidString: String(key.dropFirst("noteimage.".count)))
+    }
+
+    /// What is kept for a picture: only that it came.
+    static let pictureMark = Data("{}".utf8)
 
     func put<T: Encodable>(_ key: String, _ value: T) {
         guard let data = try? Sync.encoder.encode(value) else { return }
@@ -341,6 +440,30 @@ final class Sync: NSObject, ObservableObject {
         meta.fields[key] = Sync.fields(of: record)
         guard let data = record.encryptedValues["data"] as? Data else { return }
         let at = record["at"] as? Date ?? record.modificationDate ?? .distantPast
+        // A picture in a sticky note (SYNC.md, "Sticky notes"): its bytes in
+        // the notes' own folder, never in this app's file, which keeps only
+        // that it came. The same bytes on every device: never latest-wins.
+        if let id = Sync.pictureID(key) {
+            StickyNotes.shared.pictures.put(id, data)
+            meta.at[key] = at
+            meta.values[key] = Sync.pictureMark
+            save()
+            return
+        }
+        // Notes: merged note by note whichever is newer, never taken whole,
+        // so two devices writing at once both keep what they wrote, and an
+        // empty or older list deletes nothing. What this iPhone knows that
+        // iCloud doesn't goes back up. With notes off here, kept as they
+        // came and not applied.
+        if Sync.notesPart(key) != nil {
+            guard (try? JSONDecoder().decode([PageNote].self, from: data)) != nil,
+                  let canonical = Sync.canonical(data) else { save(); return }
+            meta.values[key] = canonical
+            meta.at[key] = at
+            save()
+            if meta.joined { offerNotes() }
+            return
+        }
         // An empty list of ours never wins over bookmarks that came: what
         // came is kept.
         let oursEmpty = Sync.bookmarksPart(key) != nil && Bookmarks.shared.roots.isEmpty && !Bookmarks.shared.emptiedByHand
@@ -440,6 +563,12 @@ final class Sync: NSObject, ObservableObject {
             let key = id.recordName
             switch failure.error.code {
             case .serverRecordChanged:
+                // Notes: the server's merged in, and the union goes up over
+                // it. A picture is the same bytes everywhere: theirs stays.
+                if Sync.notesPart(key) != nil || Sync.pictureID(key) != nil, let theirs = failure.error.serverRecord {
+                    apply(theirs)
+                    break
+                }
                 // Someone else's version is there: the newer one stays.
                 if let theirs = failure.error.serverRecord {
                     meta.fields[key] = Sync.fields(of: theirs)
@@ -728,6 +857,38 @@ extension Sync: CKSyncEngineDelegate {
         }
     }
 }
+
+#if DEBUG
+extension Sync {
+    /// Test runs, without iCloud: `-notesIn <file>` takes a `notes` record's
+    /// JSON (as the Mac writes it) into the merge, as one come from iCloud
+    /// would be; `-notesOut <file>` gets the `notes` record this iPhone
+    /// would send, again each time the notes change here.
+    func notesTestRun() {
+        // `-notesKeys <file> -notesURLs a,b,…`: each address's page and site
+        // keys, to set beside the Mac's.
+        if let path = UserDefaults.standard.string(forKey: "notesKeys"),
+           let urls = UserDefaults.standard.string(forKey: "notesURLs") {
+            let lines = urls.split(separator: ",").compactMap { URL(string: String($0)) }.map {
+                "\($0.absoluteString) | \(StickyNotes.pageKey(for: $0) ?? "nil") | \(StickyNotes.siteKey(for: $0) ?? "nil")"
+            }
+            try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        guard let path = UserDefaults.standard.string(forKey: "notesIn"),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let theirs = try? JSONDecoder().decode([PageNote].self, from: data) else { return }
+        StickyNotes.shared.adopt(theirs)
+        writeNotesOut()
+    }
+
+    fileprivate func writeNotesOut() {
+        guard let path = UserDefaults.standard.string(forKey: "notesOut") else { return }
+        for (n, part) in Sync.splitNotes(StickyNotes.shared.all).enumerated() {
+            try? part.write(to: URL(fileURLWithPath: n == 0 ? path : "\(path).\(n + 1)"), options: .atomic)
+        }
+    }
+}
+#endif
 
 // MARK: - bookmarks
 

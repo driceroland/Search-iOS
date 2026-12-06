@@ -218,6 +218,16 @@ final class Prefs: ObservableObject {
         didSet { store.set(syncSpace, forKey: "sync.space") }
     }
 
+    /// Sticky notes on pages and sites, the Mac's, synced: off until turned
+    /// on, as on the Mac. Off, nothing shows and the notes neither go up nor
+    /// come in; none are deleted.
+    @Published var stickyNotes: Bool {
+        didSet {
+            store.set(stickyNotes, forKey: "notes.on")
+            if stickyNotes { Sync.shared.offerNotes() }
+        }
+    }
+
     /// The welcome has been seen.
     @Published var welcomed: Bool {
         didSet { store.set(welcomed, forKey: "welcomed") }
@@ -243,6 +253,7 @@ final class Prefs: ObservableObject {
         startOften = store.object(forKey: "start.often") as? Bool ?? true
         engineSuggestions = store.object(forKey: "search.suggest") as? Bool ?? true
         welcomed = store.bool(forKey: "welcomed")
+        stickyNotes = store.bool(forKey: "notes.on")
         sync = store.object(forKey: "sync") as? Bool ?? true
         syncSpace = store.string(forKey: "sync.space")
         syncPins = store.object(forKey: "sync.pins") as? Bool ?? true

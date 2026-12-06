@@ -64,6 +64,10 @@ final class Browser: NSObject, ObservableObject {
     @Published var showingOthers = false
     /// "This site", out of the page's menu.
     @Published var siteSheet = false
+    /// The tabs whose stickies are open over their page: each remembers.
+    @Published var notesOpen: [Tab.ID: Set<PageNote.Scope>] = [:]
+    /// Every note, in a list.
+    @Published var showingNotes = false
     /// Hide Elements: the page in front is being picked from (Site.swift).
     @Published var zapping: Zapping?
     /// The screen has room for the sidebar (Shell), whether or not it shows.

@@ -45,6 +45,8 @@ struct Pill: View {
     var others: (() -> Void)? = nil
     /// The Fire button, when it's on in Settings.
     var fire: () -> Void = {}
+    /// For the sticky note mark after the site's name (NotesUI.swift).
+    var browser: Browser? = nil
 
     @ObservedObject private var prefs = Prefs.shared
     private enum Axis { case none, walk, lift, ignored }
@@ -206,6 +208,10 @@ struct Pill: View {
                 .truncationMode(.middle)
                 .id(heading ?? tab.short)
                 .transition(.opacity)
+            if heading == nil, let browser {
+                NoteMark(tab: tab, browser: browser)
+                    .collapsing(f)
+            }
         }
         .modifier(Handover(t: morph, leaving: true, shrink: 0.08))
         Label(newPrivate ? "New private tab" : "New tab", systemImage: newPrivate ? "eyeglasses" : "plus")
@@ -491,6 +497,7 @@ struct Held: View {
     @ObservedObject var tab: Tab
     @ObservedObject private var sites = Sites.shared
     @ObservedObject private var bookmarks = Bookmarks.shared
+    @ObservedObject private var notes = StickyNotes.shared
     var done: () -> Void
 
     private var zoom: Double { tab.textZoom }
@@ -532,6 +539,14 @@ struct Held: View {
                     item("eye.slash", "Hide Elements") { browser.zap(tab) }
                     line
                     sizes
+                }
+                if browser.notesShow(for: tab) {
+                    line
+                    if notes.hasNote(for: tab.address) {
+                        item("note.text", "Note") { browser.openNote(tab) }
+                    } else {
+                        item("note.text.badge.plus", "Add Note") { browser.openNote(tab) }
+                    }
                 }
                 if UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs {
                     line

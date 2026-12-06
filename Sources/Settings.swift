@@ -94,6 +94,8 @@ struct Settings: View {
                     Text("Tabs, pins, bookmarks and settings, end-to-end encrypted in your own iCloud. Never private tabs.")
                 }
 
+                StickyNotesSection(browser: browser)
+
                 Section {
                     Toggle("Handoff", isOn: $prefs.handoff).tint(.green)
                 } footer: {

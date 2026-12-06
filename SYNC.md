@@ -35,10 +35,14 @@ One record type, `Item`. Its record name says what it holds:
 | `spaces` | `[Space]`: the Mac's spaces | the Mac |
 | `pinfolders.<space-uuid>` | `[{id, name, parent?, feed?}]`: one space's pin folders | the Mac; the iPhone keeps it as-is and doesn't apply it |
 | `settings` | `SharedSettings` | any device |
+| `notes` | `[PageNote]`: the sticky notes, delete marks included, or their first part (see "Sticky notes") | any device, merged note by note |
+| `notes.2`, `notes.3`… | `[PageNote]`: the next parts of a list too big for one record | any device, merged note by note |
+| `noteimage.<uuid>` | **not JSON**: a note's picture, its PNG or JPEG bytes | the device that has the picture (the Mac, for now); the iPhone shows it |
 
 Fields of every `Item`:
 
-- `encryptedValues["data"]`: `Data`, the JSON. End-to-end encrypted.
+- `encryptedValues["data"]`: `Data`, the JSON (a `noteimage.` record's is
+  the picture itself). End-to-end encrypted.
 - `at`: `Date`, when the device that wrote it changed it. Not encrypted;
   it says nothing about the content.
 
@@ -57,6 +61,8 @@ Space         { id: UUID, name: String, colour: Int, icon: String?, ... }       
 DeviceTabs    { name: String, platform: "ios" | "macos", at: Date, tabs: [{ url: String, title: String, group: UUID? }],
                 groups: [{ id: UUID, name: String, colour: Int?, collapsed: Bool? }]? }
 SharedSettings{ engine: String?, custom: String?, suggest: String?, look: String? } // Engine / Look raw values
+PageNote      { id: UUID, scope: "page" | "site", key: String, url: String?, title: String, text: String,
+                rich: Data?, images: [UUID]?, created: Date, edited: Date, deleted: Bool? }
 ```
 
 - Dates are JSONEncoder's default (seconds since 2001, a number).
@@ -125,6 +131,43 @@ additively:
 - Per-record rules (latest wins, no echo) are unchanged; unknown fields on a
   bookmark ride along as before, wherever in the parts it sits.
 
+## Sticky notes
+
+From the Mac's 1.0.25 (Settings › Browsing › Use Sticky Notes): a short note
+left on a page, or on a whole site.
+
+- `key` says where: for `"site"`, the registrable domain (`example.com`,
+  `bbc.co.uk`); for `"page"`, the page as the Mac's History knows it (no
+  `#fragment`, no name and password, a leading `www.` dropped). One note per
+  `scope` + `key`, whichever device wrote it.
+- `text` is the note as plain words. `rich` (base64, as `Data` encodes) is
+  its formatting, RTF, bold, italic, links and lists only, each picture a
+  U+E000 character standing in `images`' order; absent for plain words.
+- `deleted: true` is a delete mark: `text` empty, no `rich`, no `images`,
+  kept 30 days so the delete reaches every device, then dropped.
+- **Merged note by note, never latest-wins.** A device reads every `notes` /
+  `notes.N` record as one list and merges it with its own: for each `scope` +
+  `key`, the newer `edited` (a delete mark included) wins, ties by `id`.
+  It does so whichever record is newer, so two devices writing at once both
+  keep what they wrote, then writes the merged list back if it differs.
+  An empty or shorter list deletes nothing: only delete marks do.
+- Parts: as "Big bookmark lists", 700,000 bytes each, but flat: the list in
+  its order (newest `edited` first), cut between notes.
+- A device with sticky notes off neither reads nor writes `notes`; turning
+  them off deletes nothing.
+- `noteimage.<uuid>`: one of `images`, at most about 900,000 bytes (scaled
+  down further when bigger). Written once by the device that has it, never
+  rewritten or deleted. A note can arrive before its pictures: it shows a
+  placeholder until they do.
+- The iPhone (Settings › Use Sticky Notes, off by default, as on the Mac):
+  shows a page's and its site's notes, and makes and edits them; it reads
+  and writes `notes` / `notes.N` by the rules above, the same keys, the same
+  merge and the same cut into parts. It keeps each `noteimage.` record's
+  bytes in its own `note-images` folder and shows the picture where its
+  U+E000 stands, fetching by name one that never came; it doesn't add
+  pictures yet, and an edit made there keeps a note's pictures and its
+  bold, italic, links and lists. Never in a private tab.
+
 ## Rules
 
 - **Latest wins, per record.** A change sets `at` to now. A record that
@@ -156,6 +199,14 @@ additively:
   after each deletion, so deleting several, one after another, still
   carries; only a list that drops several at once (a Mac that was away
   while two were deleted) doesn't.
+- **Pin folders, the same way (Mac only, idea 1608).** A Mac doesn't take a
+  `pinfolders.<space>` list that is empty, or lacks two or more of the
+  folders it has there: it keeps its own and writes them again, as for
+  `spaces`. One folder deleted elsewhere still carries; the last one
+  doesn't. A Mac joining keeps the folder and row of each of its pins whose
+  iCloud copy has none. Pins that come as rows switch a Mac's pinned rows
+  on, unless they were ever switched there, so the folders are drawn
+  (idea 1457). The iPhone is unchanged.
 - **No echo.** Each app keeps the last JSON it wrote or read per record, in
   its own canonical encoding (sorted keys), and sends only when the new
   JSON differs.
@@ -170,14 +221,20 @@ additively:
   An iPhone showing a space that's gone falls back to the first in `spaces`.
   A Mac with spaces off shows only its home, which each Mac keeps on its
   own; one whose home is still the first space, with no pins or pin
-  folders there, takes the first in `spaces` as its home when that one has
-  some (and shares the first's sign-ins), and its empty first space leaves
-  `spaces` (idea 1457). Records and the iPhone are unchanged.
+  folders there, takes as its home the first space in `spaces`' order that
+  has some (and shares the first's sign-ins), passing over spaces with none
+  (its own empty first space at the top, when it turned sync on first after
+  Search's data was deleted), and its empty first space leaves `spaces`
+  (idea 1457). A Mac whose spaces switch was never touched (a new
+  install's, off) switches spaces on once it has more than one space,
+  after that home is settled, so the other Mac's spaces show there too
+  (idea 1457, 2 Dec). Records and the iPhone are unchanged.
 - **Mac only, not in this contract:** pins shown in every space (shared
   pins), the folder sync (it may be on beside this one: that Mac then
   carries pins, spaces, bookmarks and settings between the two), a space's
   downloads folder.
-- **History, passwords, site data, private tabs: never synced.**
+- **History, passwords, site data, private tabs: never synced.** Sticky
+  notes are never made in a private window or tab, so none travel from one.
 
 ## Where this lives
 
