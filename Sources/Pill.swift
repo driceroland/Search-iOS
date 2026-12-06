@@ -94,9 +94,12 @@ struct Pill: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .frame(height: Metrics.pill)
+        .padding(.top, 6)
         .padding(.bottom, 8 - 6 * f)
         .contentShape(Rectangle())
-        .gesture(Pan(action: pan))
+        .gesture(Pan(begins: { v in
+            over ? (v.y > 60 && v.y > abs(v.x) * 0.8) : true
+        }, action: pan))
         // Folded, the bar is small: a tap anywhere about it opens it again,
         // not only one that lands on the capsule itself.
         .gesture(Tap { if tucked { chrome.unfold(animated: true) } })
@@ -107,6 +110,7 @@ struct Pill: View {
             if tucked { chrome.unfold(animated: true) }
             hold()
         })
+        .padding(.top, -6)
     }
 
     /// Back and Tabs, either side of the pill along the bottom. They stay
@@ -248,7 +252,8 @@ struct Pill: View {
         // The whole pill, its words with it, takes the field's place and
         // gives it back: the words travel with the capsule, not after it.
         .matchedGeometryEffect(id: "pill", in: space, isSource: source)
-        .contentShape(Capsule())
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
         // Over the tabs it's New tab: held, the other kind (the bar's own
         // hold, the page's menu, is for a page only).
         .modifier(HoldForOther(on: over, privately: other, open: newKind))
@@ -261,6 +266,7 @@ struct Pill: View {
                 type()
             }
         })
+        .padding(.vertical, -6)
         .animation(Motion.quick, value: heading)
     }
 

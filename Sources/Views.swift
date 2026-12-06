@@ -160,9 +160,10 @@ struct Shake: GeometryEffect {
 // to both.
 
 struct Pan: UIGestureRecognizerRepresentable {
+    var begins: (CGPoint) -> Bool = { _ in true }
     let action: (UIPanGestureRecognizer) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(begins: begins) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -172,11 +173,23 @@ struct Pan: UIGestureRecognizerRepresentable {
         return pan
     }
 
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.begins = begins
+    }
+
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
         action(recognizer)
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var begins: (CGPoint) -> Bool
+        init(begins: @escaping (CGPoint) -> Bool) { self.begins = begins }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            return begins(pan.velocity(in: pan.view))
+        }
+
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             true
         }

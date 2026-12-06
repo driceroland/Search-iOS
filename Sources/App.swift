@@ -226,7 +226,8 @@ struct ContentView: View {
                         }
                         .modifier(FoldingHeight(chrome: browser.chrome, safe: geo.safeAreaInsets.bottom))
                     }
-                    .opacity(Double(max(0, 1 - min(1, lift) * 5)))
+                    .opacity(useSafariStage ? (stageActive || browser.showingTabs ? 0 : 1) : Double(max(0, 1 - min(1, lift) * 5)))
+                    .animation(useSafariStage ? Motion.quick : nil, value: stageActive || browser.showingTabs)
                     .allowsHitTesting(false)
                     .ignoresSafeArea()
                     .zIndex(3)
@@ -252,10 +253,10 @@ struct ContentView: View {
                         hold: { withAnimation(Motion.settle) { browser.holding = true } },
                         closeAll: { browser.askingCloseAll = true },
                         grab: { moved in
-                            if useSafariStage { stageController.grab(moved, width: width) } else { grabbing(moved, width: width) }
+                            if useSafariStage { stageController.grab(moved) } else { grabbing(moved, width: width) }
                         },
                         grabbed: { moved, speed in
-                            if useSafariStage { stageController.grabbed(moved, speed: speed, width: width) } else { grabbed(moved, speed: speed, width: width) }
+                            if useSafariStage { stageController.grabbed(moved, speed: speed) } else { grabbed(moved, speed: speed, width: width) }
                         },
                         source: !browser.editing,
                         morph: useSafariStage ? (browser.showingTabs ? 1 : 0) : max(0, min(1, lift)),

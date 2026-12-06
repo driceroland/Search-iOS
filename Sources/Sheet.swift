@@ -106,6 +106,7 @@ struct Sheet: View {
 
     private var tabsLayer: some View {
         let out = 1 - shown
+        let slideList = !prefs.tabCards
         return ZStack(alignment: .bottom) {
             Group {
                 if hideCards { Color.clear } else if !prefs.tabCards { list } else if prefs.tabDeck { deck } else { cards }
@@ -123,19 +124,20 @@ struct Sheet: View {
             // no card to go to until it was let go.
             // Fully away and still, nothing at all: the large cards, page
             // sized, showed through the page as a ghost even at 0.002.
-            .opacity(away ? 0 : max(0.002, Double(min(1, shown * 2))))
+            .opacity(slideList ? 1 : (away ? 0 : max(0.002, Double(min(1, shown * 2)))))
             .simultaneousGesture(down)
 
             // The pins over a plain floor: the cards stop at a straight line,
             // no shadow, no fade.
             foot
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { footFrame = $0 }
-                .offset(y: out * (footRoom + browser.safe.bottom + 12))
+                .offset(y: slideList ? 0 : out * (footRoom + browser.safe.bottom + 12))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // A screen of its own, not a sheet: the ground comes up quickly, so
         // the page shrinking into its card does so on it.
-        .background(Palette.ground.opacity(Double(min(1, shown * 1.8))).ignoresSafeArea())
+        .background(Palette.ground.opacity(slideList ? 1 : Double(min(1, shown * 1.8))).ignoresSafeArea())
+        .offset(y: slideList ? out * max(900, screen.height) : 0)
     }
 
     @ViewBuilder private var chromeLayer: some View {
@@ -857,7 +859,11 @@ struct Sheet: View {
 
     private func pick(_ tab: Tab) {
         Feel.tick()
-        withAnimation(Motion.glide) { browser.select(tab) }
+        if !prefs.tabCards {
+            browser.select(tab)
+        } else {
+            withAnimation(Motion.glide) { browser.select(tab) }
+        }
     }
 
     /// At most four to a row, balanced, fuller rows first.
