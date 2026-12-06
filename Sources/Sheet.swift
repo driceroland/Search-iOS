@@ -41,6 +41,8 @@ struct Sheet: View {
     var screen: CGSize = .zero
     /// Where the page starts across (past a rail on the left).
     var pageX: CGFloat = 0
+    /// True when `SafariStage` renders the Large Cards deck directly.
+    var hideCards = false
 
     enum Layer { case tabs, chrome }
 
@@ -106,7 +108,7 @@ struct Sheet: View {
         let out = 1 - shown
         return ZStack(alignment: .bottom) {
             Group {
-                if !prefs.tabCards { list } else if prefs.tabDeck { deck } else { cards }
+                if hideCards { Color.clear } else if !prefs.tabCards { list } else if prefs.tabDeck { deck } else { cards }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
@@ -557,7 +559,7 @@ struct Sheet: View {
                         ))
                         .zIndex(Double(index))
                         .transition(.asymmetric(
-                            insertion: .scale(scale: 0.9).combined(with: .opacity),
+                            insertion: .identity,
                             removal: .move(edge: .top).combined(with: .opacity)
                         ))
                     }
@@ -606,10 +608,11 @@ struct Sheet: View {
             .onEnded { value in
                 defer { deckSideways = nil; deckFrom = nil }
                 guard deckSideways == true else { return }
-                let thrown = deckAt - value.velocity.width / width * 0.25
+                let speed = -value.velocity.width / width
+                let thrown = deckAt + Motion.project(speed) * 0.35
                 let last = CGFloat(max(0, count - 1))
                 let target = max(0, min(last, thrown.rounded()))
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { deckAt = target }
+                withAnimation(Motion.thrown(velocity: speed, distance: target - deckAt)) { deckAt = target }
             }
     }
 
@@ -910,13 +913,14 @@ struct Sheet: View {
                         shift = dx
                         if was != (abs(shift) > reach) { Feel.tick() }
                     case .ended:
-                        let landing = dx + pan.velocity(in: pan.view).x * 0.1
+                        let vx = pan.velocity(in: pan.view).x
+                        let landing = dx + vx * 0.1
                         if landing < -reach {
                             close()
                         } else if landing > reach {
                             pin()
                         }
-                        withAnimation(Motion.settle) { shift = 0 }
+                        withAnimation(Motion.thrown(velocity: vx, distance: -shift)) { shift = 0 }
                     case .cancelled, .failed:
                         withAnimation(Motion.settle) { shift = 0 }
                     default: break
@@ -1074,10 +1078,10 @@ struct Sheet: View {
                     if x + speed * 0.15 < -reach {
                         flyOff(to: -420, speed: speed)
                     } else {
-                        withAnimation(Motion.bouncy) { shift = 0 }
+                        withAnimation(Motion.thrown(velocity: speed, distance: -shift)) { shift = 0 }
                     }
                 case .cancelled, .failed:
-                    withAnimation(Motion.bouncy) { shift = 0 }
+                    withAnimation(Motion.settle) { shift = 0 }
                 default: break
                 }
             })
@@ -1199,12 +1203,17 @@ struct Sheet: View {
                     .onEnded { value in
                         defer { upward = nil }
                         guard upward == true else { return }
-                        let landing = value.translation.height + value.velocity.height * 0.2
+                        let landing = value.translation.height + Motion.project(value.velocity.height) * 0.35
                         if landing < -height * 0.25 {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.95)) { lift = -height * 1.4 }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { close() }
+                            let target = -height * 1.4
+                            withAnimation(Motion.thrown(velocity: value.velocity.height, distance: target - lift),
+                                          completionCriteria: .logicallyComplete) {
+                                lift = target
+                            } completion: {
+                                close()
+                            }
                         } else {
-                            withAnimation(Motion.bouncy) { lift = 0 }
+                            withAnimation(Motion.thrown(velocity: value.velocity.height, distance: -lift)) { lift = 0 }
                         }
                     }
             )

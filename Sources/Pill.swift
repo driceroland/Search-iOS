@@ -20,10 +20,8 @@ struct Pill: View {
     var tabs: () -> Void
     var hold: () -> Void
     var closeAll: () -> Void = {}
-    var walk: (CGFloat) -> Void
-    var walked: (CGFloat, CGFloat) -> Void
-    var lift: (CGFloat) -> Void
-    var lifted: (CGFloat, CGFloat) -> Void
+    var grab: (CGSize) -> Void = { _ in }
+    var grabbed: (CGSize, CGSize) -> Void = { _, _ in }
     /// Whether the pill's shape is the one the field takes its place from
     /// (on a page), or the one that follows the field's (while typing).
     var source = true
@@ -47,7 +45,7 @@ struct Pill: View {
     var fire: () -> Void = {}
 
     @ObservedObject private var prefs = Prefs.shared
-    private enum Axis { case none, walk, lift, ignored }
+    private enum Axis { case none, grab, ignored }
     @State private var axis: Axis = .none
     /// Where the glass of the three pieces is named, so that on iOS 26 the
     /// side buttons melt into the pill and out of it again.
@@ -360,27 +358,15 @@ struct Pill: View {
             axis = .none
             if chrome.fold > 0 { chrome.unfold(animated: true) }
         case .changed:
-            // One gesture, one direction: whichever the finger set off in.
-            // Decided on the first real movement — a pan can begin at zero.
-            if axis == .none, max(abs(moved.x), abs(moved.y)) > 3 {
-                if over {
-                    // Over the tabs the bar is New tab: a drag on it goes
-                    // nowhere. Only a card, pulled down, goes back to a page.
-                    axis = .ignored
-                } else {
-                    axis = abs(moved.x) > abs(moved.y) ? .walk : (moved.y < 0 ? .lift : .ignored)
-                }
+            if axis == .none {
+                axis = over ? (moved.y > 0 ? .grab : .ignored) : .grab
             }
-            switch axis {
-            case .walk: walk(moved.x)
-            case .lift: lift(moved.y)
-            case .none, .ignored: break
+            if axis == .grab {
+                grab(CGSize(width: moved.x, height: moved.y))
             }
         case .ended, .cancelled, .failed:
-            switch axis {
-            case .walk: walked(moved.x, speed.x)
-            case .lift: lifted(moved.y, speed.y)
-            case .none, .ignored: break
+            if axis == .grab {
+                grabbed(CGSize(width: moved.x, height: moved.y), CGSize(width: speed.x, height: speed.y))
             }
             axis = .none
         default:

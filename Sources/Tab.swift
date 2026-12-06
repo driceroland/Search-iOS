@@ -665,13 +665,17 @@ extension Tab: UIScrollViewDelegate {
         // overshoots isn't asking for anything.
         if startedAtTop, view.contentOffset.y < -view.adjustedContentInset.top - Tab.pullReach { pulled() }
         pull = 0
-        if !willDecelerate { scrolled?(.rest) }
+        if !willDecelerate {
+            scrolled?(.rest)
+            capture()
+        }
     }
 
 
     func scrollViewDidEndDecelerating(_ view: UIScrollView) {
         readGround()
         scrolled?(.rest)
+        capture()
     }
 
     func scrollViewDidScrollToTop(_ view: UIScrollView) {

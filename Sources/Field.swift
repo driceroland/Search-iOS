@@ -80,7 +80,8 @@ struct Field: View {
                         if page == 0, landing < -across * 0.22 { next = 1 }
                         if page == 1, landing > across * 0.22 { next = 0 }
                         if next != page { Feel.cross() }
-                        withAnimation(still ? Motion.quick : Motion.settle) {
+                        let dist = CGFloat(page - next) * across - slide
+                        withAnimation(still ? Motion.quick : Motion.thrown(velocity: value.velocity.width, distance: dist)) {
                             page = next
                             slide = 0
                         }
@@ -90,7 +91,7 @@ struct Field: View {
                     if landing > 90 {
                         browser.dismiss()
                     }
-                    withAnimation(Motion.settle) { drop = 0 }
+                    withAnimation(still ? Motion.quick : Motion.thrown(velocity: value.velocity.height, distance: -drop)) { drop = 0 }
                 }
         )
         // Always there, hidden while the pill shows: it takes the caret when
