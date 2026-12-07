@@ -156,6 +156,14 @@ additively:
   after each deletion, so deleting several, one after another, still
   carries; only a list that drops several at once (a Mac that was away
   while two were deleted) doesn't.
+- **Pin folders, the same way (Mac only, idea 1608).** A Mac doesn't take a
+  `pinfolders.<space>` list that is empty, or lacks two or more of the
+  folders it has there: it keeps its own and writes them again, as for
+  `spaces`. One folder deleted elsewhere still carries; the last one
+  doesn't. A Mac joining keeps the folder and row of each of its pins whose
+  iCloud copy has none. Pins that come as rows switch a Mac's pinned rows
+  on, unless they were ever switched there, so the folders are drawn
+  (idea 1457). The iPhone is unchanged.
 - **No echo.** Each app keeps the last JSON it wrote or read per record, in
   its own canonical encoding (sorted keys), and sends only when the new
   JSON differs.
@@ -170,9 +178,14 @@ additively:
   An iPhone showing a space that's gone falls back to the first in `spaces`.
   A Mac with spaces off shows only its home, which each Mac keeps on its
   own; one whose home is still the first space, with no pins or pin
-  folders there, takes the first in `spaces` as its home when that one has
-  some (and shares the first's sign-ins), and its empty first space leaves
-  `spaces` (idea 1457). Records and the iPhone are unchanged.
+  folders there, takes as its home the first space in `spaces`' order that
+  has some (and shares the first's sign-ins), passing over spaces with none
+  (its own empty first space at the top, when it turned sync on first after
+  Search's data was deleted), and its empty first space leaves `spaces`
+  (idea 1457). A Mac whose spaces switch was never touched (a new
+  install's, off) switches spaces on once it has more than one space,
+  after that home is settled, so the other Mac's spaces show there too
+  (idea 1457, 2 Dec). Records and the iPhone are unchanged.
 - **Mac only, not in this contract:** pins shown in every space (shared
   pins), the folder sync (it may be on beside this one: that Mac then
   carries pins, spaces, bookmarks and settings between the two), a space's
