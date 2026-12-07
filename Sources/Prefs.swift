@@ -95,11 +95,15 @@ final class Prefs: ObservableObject {
         }
     }
 
-    /// The Mac's custom engine suggestions address, kept to be sent back
-    /// untouched (see SharedSettings.suggest).
-    var customSuggest: String? {
-        get { store.string(forKey: "search.custom.suggest") }
-        set { store.set(newValue, forKey: "search.custom.suggest") }
+    /// Where a custom engine's suggestions come from, when it has them: an
+    /// https address with %s where the words go. Empty, and it has none.
+    /// Synced with the Mac (SharedSettings.suggest); the key is the one the
+    /// iPhone already kept the Mac's address under.
+    @Published var customSuggest: String {
+        didSet {
+            store.set(customSuggest, forKey: "search.custom.suggest")
+            Sync.shared.put("settings", shared)
+        }
     }
 
     /// Reload inside the pill, on its right. Off unless turned on in
@@ -229,6 +233,7 @@ final class Prefs: ObservableObject {
         look = store.string(forKey: "look").flatMap(Look.init) ?? .system
         engine = store.string(forKey: "search.engine").flatMap(Engine.init) ?? Engine.standard
         customEngine = store.string(forKey: "search.custom") ?? ""
+        customSuggest = store.string(forKey: "search.custom.suggest") ?? ""
         shield = Shield.shared.enabled
         handoff = store.object(forKey: "handoff") as? Bool ?? true
         autoClose = store.string(forKey: "tabs.autoclose").flatMap(AutoClose.init) ?? .never

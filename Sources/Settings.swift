@@ -31,11 +31,28 @@ struct Settings: View {
                             .autocorrectionDisabled()
                             .font(.scaled(15))
                             .foregroundStyle(Engine.accepts(prefs.customEngine) || prefs.customEngine.isEmpty ? Palette.ink : .red)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Suggestions address (optional)")
+                                .font(.scaled(12))
+                                .foregroundStyle(Palette.muted)
+                            TextField("https://example.com/suggest?q=%s", text: $prefs.customSuggest)
+                                .keyboardType(.URL)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.scaled(15))
+                                .foregroundStyle(Engine.suggestionAccepts(prefs.customSuggest) || prefs.customSuggest.isEmpty ? Palette.ink : .red)
+                        }
                     }
                     Toggle("Search suggestions", isOn: $prefs.engineSuggestions).tint(.green)
                 } footer: {
                     if prefs.engineSuggestions {
-                        Text("Suggestions come from \(prefs.engine.name(custom: prefs.customEngine)) as you type. Never in private tabs.")
+                        if prefs.engine == .custom, !Engine.suggestionAccepts(prefs.customSuggest) {
+                            Text("No suggestions until the custom engine has an https suggestions address.")
+                        } else if prefs.engine == .custom {
+                            Text("Suggestions come from your suggestions address as you type. Never in private tabs.")
+                        } else {
+                            Text("Suggestions come from \(prefs.engine.name(custom: prefs.customEngine)) as you type. Never in private tabs.")
+                        }
                     } else {
                         Text("Nothing you type leaves your iPhone until you press Go.")
                     }

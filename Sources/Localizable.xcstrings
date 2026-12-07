@@ -40,6 +40,16 @@
     "A": {
       "shouldTranslate": false
     },
+    "No suggestions until the custom engine has an https suggestions address.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de suggestions tant que le moteur personnalisé n'a pas d'adresse de suggestions https."
+          }
+        }
+      }
+    },
     "Add this page": {
       "localizations": {
         "fr": {
@@ -1360,6 +1370,16 @@
         }
       }
     },
+    "Suggestions address (optional)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse des suggestions (facultatif)"
+          }
+        }
+      }
+    },
     "Swipe a tab left to close it. Hold it to pin it, bookmark it, or move it.": {
       "localizations": {
         "fr": {
@@ -1686,6 +1706,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce que vous tapez est envoyé à %@ pendant la saisie, pour suggérer des recherches. Jamais depuis les onglets privés."
+          }
+        }
+      }
+    },
+    "Suggestions come from your suggestions address as you type. Never in private tabs.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les suggestions viennent de votre adresse de suggestions pendant la saisie. Jamais dans les onglets privés."
           }
         }
       }
