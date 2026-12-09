@@ -41,6 +41,8 @@ struct Sheet: View {
     var screen: CGSize = .zero
     /// Where the page starts across (past a rail on the left).
     var pageX: CGFloat = 0
+    /// Called as soon as the user pulls down on the switcher cards.
+    var onTouch: () -> Void = {}
 
     enum Layer { case tabs, chrome }
 
@@ -173,7 +175,8 @@ struct Sheet: View {
                     // Only from a card, and only with the cards at their
                     // start: anywhere else a drag down is a scroll, even one
                     // with nowhere to go.
-                    if down, atTop, let id = cardAt(value.startLocation) {
+                    if down, (atTop || (prefs.tabCards && prefs.tabDeck)), let id = cardAt(value.startLocation) {
+                        onTouch()
                         dragging = true
                         grab(id)
                     } else {
@@ -368,9 +371,10 @@ struct Sheet: View {
         .contentMargins(.bottom, footRoom + 8, for: .scrollContent)
         .onScrollGeometryChange(for: CGFloat.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top
-        } action: { _, offset in
+        } action: { old, offset in
             pull = max(0, -offset)
             atTop = offset <= 1
+            if !away, abs(offset - old) > 2 { onTouch() }
         }
     }
 
@@ -449,9 +453,10 @@ struct Sheet: View {
             .onChange(of: rail) { _, _ in gridWidth = max(80, gridWidth) }
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.contentOffset.y + geo.contentInsets.top
-            } action: { _, offset in
+            } action: { old, offset in
                 pull = max(0, -offset)
                 atTop = offset <= 1
+                if !away, abs(offset - old) > 2 { onTouch() }
             }
             // The page you're on in sight, not left three rows down: put
             // there while the screen is away, never while it shows or
@@ -593,7 +598,7 @@ struct Sheet: View {
             .onChanged { value in
                 if deckSideways == nil {
                     deckSideways = abs(value.translation.width) > abs(value.translation.height) * 1.2
-                    if deckSideways == true { deckFrom = deckAt }
+                    if deckSideways == true { onTouch(); deckFrom = deckAt }
                 }
                 guard deckSideways == true, let from = deckFrom else { return }
                 var next = from - value.translation.width / width

@@ -395,70 +395,160 @@ struct Zoom: View, Animatable {
     let image: UIImage?
     var tint: UIColor?
     var top: CGFloat
-    /// Animated as one number, so every part of it (size, crop, corners,
-    /// place) moves together on the same curve, never apart.
+    /// Animated together with `walk` so 2D drags and releases stay on one curve.
     var progress: CGFloat
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
+    var walk: CGFloat = 0
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(progress, walk) }
+        set { progress = newValue.first; walk = newValue.second }
     }
     let screen: CGSize
     /// Where the page starts across: past the Duo's rail when it is on the
     /// left.
     var x0: CGFloat = 0
+    var from: CGRect? = nil
+    var fromLift: CGFloat = 0
     let target: CGRect
     /// Whose page it is: its name comes down under it, to where it sits
     /// under the card.
     var tab: Tab?
+    /// Neighbor tabs shown beside the page while dragging in 2D.
+    var left: Tab? = nil
+    var right: Tab? = nil
+    /// True while dragging freely in 2D (or settling sideways/back) before
+    /// handing off to the card-slot target.
+    var free: Bool = false
+    /// Active neighbor peek side (`-1` left, `0` none, `1` right) and landing state.
+    var peekSide: Int = 0
+    var landing: Bool = false
+    var landingSpan: CGFloat = 60
     /// Large cards wear their name over them, left-aligned.
     var nameAbove = false
 
-    var body: some View {
-        let p = max(0, min(1, progress))
-        let end = target.width / max(1, screen.width)
-        let scale = 1 + (end - 1) * p
-        // The card's height, at the screen's width.
-        let cut = target.height / max(0.01, end)
-        let height = screen.height + (cut - screen.height) * p
-        let radius = (18 * p) / max(0.01, scale)
-        ZStack(alignment: .top) {
-            Palette.ground
-            if let image, image.size.width > 0 {
-                Image(uiImage: image)
-                    .resizable()
-                    .frame(width: screen.width, height: screen.width * image.size.height / image.size.width)
-            }
-            if p < 0.25 {
-                Band(tint: tint, height: top).opacity(Double(1 - p * 4))
-            }
+    private static func sideAway(walk: CGFloat, screen: CGSize, span: CGFloat) -> CGFloat {
+        let reach = screen.width + Metrics.gap
+        let enterT = min(1, abs(walk) / 80)
+        let exitT = min(1, max(0, reach - abs(walk)) / max(80, span))
+        let t = min(enterT, exitT)
+        return t * t * (3 - 2 * t)
+    }
+
+    /// Shared 2D thumb-anchored geometry for `free` dragging and release handoff.
+    static func freeRect(walk: CGFloat, lift: CGFloat, screen: CGSize, x0: CGFloat, span: CGFloat = 60) -> CGRect {
+        let up = max(0, lift * 200)
+        let grabAnchorY = max(100, screen.height - 90)
+        let thumbY = grabAnchorY - up
+        let topLimit = min(60, up * 0.45)
+        let rawScale = min(1.0, (thumbY - topLimit) / grabAnchorY)
+        let knee: CGFloat = 0.56
+        let minScale: CGFloat = 0.44
+        let verticalScale: CGFloat
+        if rawScale >= knee {
+            verticalScale = rawScale
+        } else {
+            let over = knee - rawScale
+            let maxDrop = knee - minScale
+            verticalScale = knee - maxDrop * (1 - exp(-over / maxDrop))
         }
-        .frame(width: screen.width, height: height, alignment: .top)
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .shadow(color: .black.opacity(0.14 * Double(p)), radius: 12 / max(0.01, scale), y: 4 / max(0.01, scale))
-        .scaleEffect(scale, anchor: .topLeading)
-        .offset(x: x0 + (target.minX - x0) * p, y: target.minY * p)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(alignment: .topLeading) {
-            if let tab {
-                // At the card's own width from the start, so its words are
-                // cut once and never again: re-cut on every frame as the
-                // width changed, they jumped sideways while going down.
-                if nameAbove {
-                    CardName(tab: tab, live: true)
-                        .frame(width: target.width, height: 30, alignment: .leading)
-                        .offset(x: x0 + (target.minX - x0) * p, y: target.minY * p - 30)
-                        .opacity(Double(max(0, min(1, (p - 0.15) / 0.6))))
-                } else {
-                CardName(tab: tab, live: true)
-                    .frame(width: target.width)
-                    .offset(x: x0 + (target.minX - x0) * p + (screen.width * scale - target.width) / 2,
-                            y: target.minY * p + height * scale + 7)
-                    .opacity(Double(max(0, min(1, (p - 0.15) / 0.6))))
+        let away = Self.sideAway(walk: walk, screen: screen, span: span)
+        let sideScale = 1.0 - 0.04 * away
+        let scale = min(verticalScale, sideScale)
+        let w = screen.width * scale
+        let h = screen.height * scale
+        let x = x0 + (screen.width - w) * 0.5 + walk
+        let hVert = screen.height * verticalScale
+        let anchorRatio = grabAnchorY / max(1, screen.height)
+        let rawTop = thumbY - anchorRatio * hVert
+        let thumbTop = rawTop >= topLimit ? rawTop : topLimit - 6 * (1 - exp(-(topLimit - rawTop) / 40))
+        let restY = screen.height * (1 - sideScale) * 0.5
+        let y = max(restY, thumbTop)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    var body: some View {
+        let span = landing ? landingSpan : 60
+        let rect = free ? Self.freeRect(walk: walk, lift: progress, screen: screen, x0: x0, span: span) : .zero
+        let rawP = max(0, min(1, progress))
+        let p = free ? 0 : (from == nil ? rawP : max(0, min(1, (rawP - fromLift) / max(0.01, 1 - fromLift))))
+        let noTarget = target.width <= 10
+        let start = from ?? CGRect(x: x0, y: 0, width: screen.width, height: screen.height)
+        let startScale = start.width / max(1, screen.width)
+        let end = noTarget ? startScale * 0.88 : target.width / max(1, screen.width)
+        let scale = free ? rect.width / max(1, screen.width) : startScale + (end - startScale) * p
+        let startCut = start.height / max(0.01, startScale)
+        let cut = noTarget ? screen.height : target.height / max(0.01, end)
+        let height = free ? screen.height : startCut + (cut - startCut) * p
+        let endX = noTarget ? start.minX + (start.width - screen.width * end) * 0.5 : target.minX
+        let endY = noTarget ? start.minY + (start.height - screen.height * end) * 0.5 : target.minY
+        let ox = free ? rect.minX : start.minX + (endX - start.minX) * p
+        let oy = free ? rect.minY : start.minY + (endY - start.minY) * p
+        let fade = (!free && noTarget) ? Double(1 - p) : 1
+        let gap = Metrics.gap * scale
+        let showRight = peekSide == 1 || landing
+        let showLeft = peekSide == -1 || landing
+        let shape = RoundedRectangle(cornerRadius: 38, style: .continuous)
+
+        ZStack(alignment: .topLeading) {
+            if free, walk < 0 {
+                Card(tab: right, top: top, edges: [])
+                    .frame(width: screen.width, height: screen.height)
+                    .clipShape(shape)
+                    .shadow(color: .black.opacity(showRight ? 0.12 : 0), radius: 18, y: 6)
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .opacity(showRight ? 1 : 0)
+                    .offset(x: rect.maxX + gap + (showRight ? 0 : 56), y: rect.minY)
+                    .animation(Motion.quick, value: peekSide)
+            }
+            if free, walk > 0 {
+                Card(tab: left, top: top, edges: [])
+                    .frame(width: screen.width, height: screen.height)
+                    .clipShape(shape)
+                    .shadow(color: .black.opacity(showLeft ? 0.12 : 0), radius: 18, y: 6)
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .opacity(showLeft ? 1 : 0)
+                    .offset(x: rect.minX - gap - rect.width + (showLeft ? 0 : -56), y: rect.minY)
+                    .animation(Motion.quick, value: peekSide)
+            }
+
+            ZStack(alignment: .top) {
+                Palette.ground
+                if let image, image.size.width > 0 {
+                    Image(uiImage: image)
+                        .resizable()
+                        .frame(width: screen.width, height: screen.width * image.size.height / image.size.width)
+                }
+                if free {
+                    if progress < 0.25 {
+                        Band(tint: tint, height: top).opacity(Double(1 - progress * 4))
+                    }
+                } else if from == nil, p < 0.25 {
+                    Band(tint: tint, height: top).opacity(Double(1 - p * 4))
                 }
             }
+            .frame(width: screen.width, height: height, alignment: .top)
+            .clipShape(shape)
+            .shadow(color: .black.opacity(free ? 0.14 : 0.14 * Double(from == nil ? p : 1)), radius: 16, y: 5)
+            .scaleEffect(scale, anchor: .topLeading)
+            .offset(x: ox, y: oy)
+            .opacity(fade)
+            .overlay(alignment: .topLeading) {
+                if !free, !noTarget, let tab {
+                    if nameAbove {
+                        CardName(tab: tab, live: true)
+                            .frame(width: target.width, height: 30, alignment: .leading)
+                            .offset(x: ox, y: oy - 30)
+                            .opacity(Double(max(0, min(1, (p - 0.15) / 0.6))))
+                    } else {
+                        CardName(tab: tab, live: true)
+                            .frame(width: target.width)
+                            .offset(x: ox + (screen.width * scale - target.width) / 2,
+                                    y: oy + height * scale + 7)
+                            .opacity(Double(max(0, min(1, (p - 0.15) / 0.6))))
+                    }
+                }
+            }
+            .transaction { $0.animation = nil }
         }
-        // Only `progress` moves: left to animate on their own, the size,
-        // scale and place slid from the last card's to the new one's.
-        .transaction { $0.animation = nil }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
