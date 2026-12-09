@@ -83,18 +83,26 @@ struct ContentView: View {
     @State private var freezing = false
     /// How far the finger had gone when the picture arrived: the motion
     /// starts from there, so nothing leaps when the picture takes over.
-    @State private var walkFrom: CGFloat = 0
-    @State private var liftFrom: CGFloat = 0
+    @State private var grabFrom: CGPoint = .zero
     /// A finger is walking or lifting the page.
     @State private var dragging = false
-    /// When the finger last moved the lift, and where to: a lift whose end
-    /// never comes (a second finger dragging a picture took the touches) is
-    /// let go from there, not left half open with the page frozen under it.
-    @State private var liftSeen = Date.distantPast
-    @State private var liftLast: CGFloat = 0
+    /// When the finger last moved, and where to: a drag whose end never
+    /// comes (a second finger dragging a picture took the touches) is let
+    /// go from there, not left half open with the page frozen under it.
+    @State private var grabSeen = Date.distantPast
+    @State private var grabLast: CGPoint = .zero
     /// The tabs are on their way, up or down, let go of: the page stays
     /// in the air until they land, whatever `lift` already says.
     @State private var moving = false
+    /// True while `Zoom` is tracking a 2D pill drag (or settling sideways/back).
+    @State private var freeDrag = false
+    @State private var zoomFrom: CGRect? = nil
+    @State private var zoomFromLift: CGFloat = 0
+    @State private var flight: SpringFlight? = nil
+    @State private var landingTab: Tab? = nil
+    @State private var landingIsNew = false
+    /// Neighbor peeking side while dragging sideways on the pill.
+    @State private var peekSide = 0
     /// Where each card's picture rests on screen once the sheet is up.
     /// Kept out of SwiftUI's sight: cards moving with the page report where
     /// they are on every frame, and each report redrew the whole screen.
@@ -142,24 +150,9 @@ struct ContentView: View {
                 // in the stack, it made the stack taller and pushed
                 // everything down by as much.
                 Color.clear
+                    .ignoresSafeArea()
                     .overlay {
-                        // Always there while tabs are cards, and shown or
-                        // hidden at once: put in as it moved, it arrived
-                        // already landed.
-                        if let target = zoomTarget {
-                            Zoom(
-                                image: frozen, tint: browser.active?.behindClock, top: geo.safeAreaInsets.top,
-                                progress: max(0, min(1, lift)),
-                                screen: page,
-                                x0: pageX,
-                                target: target,
-                                tab: browser.active,
-                                nameAbove: Prefs.shared.tabDeck
-                            )
-                            .opacity(zoomShown ? 1 : 0)
-                            .animation(nil, value: zoomShown)
-                            .ignoresSafeArea()
-                        }
+                        zoomLayer(target: zoomTarget ?? .zero, top: geo.safeAreaInsets.top, page: page, pageX: pageX)
                     }
                     .allowsHitTesting(false)
 
@@ -197,10 +190,8 @@ struct ContentView: View {
                         tabs: { Feel.tick(); browser.showingTabs = true },
                         hold: { withAnimation(Motion.settle) { browser.holding = true } },
                         closeAll: { browser.askingCloseAll = true },
-                        walk: { walking($0, width: width) },
-                        walked: { walked($0, speed: $1, width: width) },
-                        lift: { lifting($0) },
-                        lifted: { lifted($0, speed: $1) },
+                        grab: { grabbing($0, page: page) },
+                        grabbed: { grabbed($0, speed: $1, page: page) },
                         source: !browser.editing,
                         morph: max(0, min(1, lift)),
                         over: browser.showingTabs,
@@ -217,7 +208,7 @@ struct ContentView: View {
                     // straight back for the tabs found it deaf until the
                     // page had quite finished landing. Over the tabs at
                     // once too, so two quick taps on Tabs open a new one.
-                    .allowsHitTesting(!landing && !browser.holding && !browser.finding && !browser.editing && browser.zapping == nil)
+                    .allowsHitTesting(!browser.holding && !browser.finding && !browser.editing && browser.zapping == nil)
                 }
 
                 // Hide Elements: its own bar where the pill was, until Done.
@@ -339,6 +330,11 @@ struct ContentView: View {
         .ignoresSafeArea(.keyboard)
         .onChange(of: browser.showingTabs) { _, open in
             let target: CGFloat = open ? 1 : 0
+            if !open {
+                zoomFrom = nil
+                zoomFromLift = 0
+                freeDrag = false
+            }
             // The last tab closed: the fresh one grows from where its card was.
             if !open, let took = browser.tookPlace {
                 browser.tookPlace = nil
@@ -346,6 +342,8 @@ struct ContentView: View {
             }
             guard lift != target else { return }
             let go = {
+                let token = UUID()
+                flight = SpringFlight(start: Date(), fromWalk: walk, toWalk: 0, fromLift: lift, toLift: target, response: still ? 0.14 : 0.38, token: token)
                 moving = true
                 // Up: done once it looks done. Waiting for the spring to be
                 // quite removed kept the page's picture over its card (and
@@ -353,6 +351,8 @@ struct ContentView: View {
                 // busy phone. Down: to the end, as the live page takes over.
                 withAnimation(still ? Motion.quick : Self.landing,
                               completionCriteria: open ? .logicallyComplete : .removed) { lift = target } completion: {
+                    guard !dragging, flight?.token == token else { return }
+                    flight = nil
                     moving = false
                     thaw()
                 }
@@ -534,8 +534,8 @@ struct ContentView: View {
                 frozen = tab.isBlank ? UIImage() : (tab.snapshot ?? UIImage())
                 frozenID = tab.id
             },
-            lift: lift,
-            away: lift == 0 && !moving && !dragging,
+            lift: (dragging || landing) ? 0 : lift,
+            away: ((dragging || landing) ? 0 : lift) == 0 && !moving,
             frames: { id, rect in
                 cardFrames.rects[id] = rect
             },
@@ -543,21 +543,55 @@ struct ContentView: View {
             layer: layer,
             anchor: zoomTarget,
             screen: screen,
-            pageX: pageX
+            pageX: pageX,
+            onTouch: {
+                guard browser.showingTabs, moving || zoomFrom != nil else { return }
+                moving = false
+                zoomFrom = nil
+                zoomFromLift = 0
+                lift = 1
+            }
         )
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(browser.showingTabs)
         .accessibilityHidden(!browser.showingTabs)
     }
 
+    private func zoomLayer(target: CGRect, top: CGFloat, page: CGSize, pageX: CGFloat) -> some View {
+        let progress: CGFloat = freeDrag ? lift : max(0, min(1, lift))
+        return Zoom(
+            image: frozen, tint: browser.active?.behindClock, top: top,
+            progress: progress,
+            walk: walk,
+            screen: page,
+            x0: pageX,
+            from: zoomFrom,
+            fromLift: zoomFromLift,
+            target: target,
+            tab: browser.active,
+            left: browser.neighbour(-1),
+            right: browser.neighbour(1),
+            free: freeDrag,
+            peekSide: peekSide,
+            landing: landing,
+            landingSpan: landing ? max(60, page.width + Metrics.gap - abs(flight?.fromWalk ?? 0)) : 60,
+            nameAbove: Prefs.shared.tabDeck
+        )
+        .opacity(zoomShown ? 1 : 0)
+        .animation(nil, value: zoomShown)
+        .ignoresSafeArea()
+    }
+
     /// The page is in the air, between the screen and its card.
     private var zoomShown: Bool {
-        zoomTarget != nil && frozen != nil && (moving || (lift > 0.001 && lift < 0.999))
+        guard frozen != nil else { return false }
+        if zoomTarget != nil, browser.showingTabs, !freeDrag, zoomFrom == nil, moving, lift > 0.94 { return false }
+        return freeDrag || zoomFrom != nil || moving || (lift > 0.001 && lift < 0.999)
     }
 
     /// How the tabs land: no bounce, so the page settles on its card
     /// rather than past it and back.
-    static let landing = Animation.spring(response: 0.38, dampingFraction: 1)
+    static let landing = Animation.spring(response: 0.32, dampingFraction: 1)
 
     private var zoomTarget: CGRect? {
         guard Prefs.shared.tabCards, let tab = browser.active, tab.pin == nil,
@@ -578,17 +612,6 @@ struct ContentView: View {
     /// back into a card while the sheet is up, and while it is being walked,
     /// so the edge between two pages reads as an edge.
     private func deck(width: CGFloat, top: CGFloat) -> some View {
-        // How far the nearest page is from filling the screen: nothing at
-        // rest and nothing again once a walk has landed on the next one, so
-        // the landed picture is already full size when the live page takes
-        // its place.
-        let reach = width + Metrics.gap
-        let away = min(1, min(abs(walk), max(0, reach - abs(walk))) / 60)
-        // With cards, the page zooms into its own card (above the sheet):
-        // here it only steps aside.
-        let zooms = zoomTarget != nil
-        let scale = 1 - (zooms ? 0 : 0.08 * lift) - 0.04 * away
-        let corner = 44 * max(zooms ? 0 : lift, away)
         let edges: Edge.Set = .all
         return ZStack {
             // The live page, always at its full size. Hidden, not moved,
@@ -599,29 +622,6 @@ struct ContentView: View {
                     .overlay {
                         if browser.locked, tab.isPrivate { Locked(browser: browser) }
                     }
-            }
-
-            if frozen != nil {
-                ZStack {
-                    if walk < 0 {
-                        Card(tab: browser.neighbour(1), top: top, edges: edges)
-                            .offset(x: width + Metrics.gap + walk)
-                    }
-                    if walk > 0 {
-                        Card(tab: browser.neighbour(-1), top: top, edges: edges)
-                            .offset(x: -(width + Metrics.gap) + walk)
-                    }
-                    Still(image: frozen, tint: browser.active?.behindClock, top: top, band: max(0, 1 - lift * 4))
-                        .overlay {
-                            if browser.locked, browser.active?.isPrivate == true { Locked(browser: browser) }
-                        }
-                        .offset(x: walk)
-                }
-                .frame(width: width)
-                .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-                .scaleEffect(scale, anchor: lift > 0 ? .top : .center)
-                .offset(y: zooms ? 0 : 54 * lift)
-                .opacity(zooms && (lift > 0.001 || moving) ? 0 : 1)
             }
         }
         .frame(width: width)
@@ -671,6 +671,10 @@ struct ContentView: View {
     /// Nothing moving any more: the live page again.
     private func thaw() {
         guard walk == 0, lift == 0, !landing else { return }
+        freeDrag = false
+        peekSide = 0
+        zoomFrom = nil
+        zoomFromLift = 0
         frozen = nil
         frozenID = nil
     }
@@ -683,111 +687,183 @@ struct ContentView: View {
         return walk < 0 ? "New tab" : nil
     }
 
-    private func walking(_ moved: CGFloat, width: CGFloat) {
-        guard !landing else { return }
+    private func grabbing(_ moved: CGPoint, page: CGSize) {
+        let first = !dragging
         dragging = true
-        if frozen == nil {
-            freeze()
-            guard frozen != nil else { walkFrom = moved; return }
-            walkFrom = 0
+        freeDrag = true
+        grabSeen = Date()
+        grabLast = moved
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard dragging, Date().timeIntervalSince(grabSeen) >= 1.9 else { return }
+            grabbed(grabLast, speed: .zero, page: page)
         }
-        let moved = moved - walkFrom
-        let reach = moved < 0 ? 1 : -1
-        // Past the first page there is nothing: the page gives, and comes
-        // back. Past the last there is a new one.
-        let open = browser.neighbour(reach) != nil || reach == 1
-        let next = open ? moved : moved * 0.25
-        let crossed = abs(next) > width * 0.33
-        if crossed != (abs(walk) > width * 0.33) { Feel.cross() }
-        walk = next
-    }
-
-    private func walked(_ moved: CGFloat, speed: CGFloat, width: CGFloat) {
-        dragging = false
-        guard !landing else { return }
-        guard frozen != nil else { return }
-        let moved = moved - walkFrom
-        let reach = moved < 0 ? 1 : -1
-        let there = browser.neighbour(reach)
-        let open = there != nil || reach == 1
-        let landingAt = moved + speed * 0.15
-        guard open, abs(landingAt) > width * 0.5, (landingAt < 0) == (moved < 0) else {
-            withAnimation(Motion.thrown(velocity: speed, distance: -walk)) { walk = 0 } completion: {
-                thaw()
-            }
-            return
-        }
-        let end = CGFloat(-reach) * (width + Metrics.gap)
-        landing = true
-        withAnimation(still ? Motion.quick : Motion.thrown(velocity: speed, distance: end - walk)) {
-            walk = end
-        } completion: {
+        if first, landing {
+            let current = flight?.at() ?? (walk: walk, lift: lift)
+            let end = flight?.toWalk ?? 0
             var now = Transaction()
             now.disablesAnimations = true
             withTransaction(now) {
-                if let there {
-                    browser.select(there)
-                } else {
+                if let tab = landingTab {
+                    browser.select(tab)
+                } else if landingIsNew {
                     browser.newTab()
                 }
-                Feel.land()
-                walk = 0
+                if let active = browser.active {
+                    frozen = active.isBlank ? UIImage() : (active.now() ?? active.snapshot ?? UIImage())
+                    frozenID = active.id
+                }
+                walk = current.walk - end
+                lift = current.lift
                 landing = false
-                frozen = nil
+                landingTab = nil
+                landingIsNew = false
+                flight = nil
+                peekSide = 0
+                grabFrom = CGPoint(x: moved.x - walk, y: moved.y + max(0, lift) * travel)
             }
-        }
-    }
-
-    // MARK: - the sheet
-
-    private func lifting(_ moved: CGFloat) {
-        let first = !dragging
-        dragging = true
-        liftSeen = Date()
-        liftLast = moved
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            guard dragging, Date().timeIntervalSince(liftSeen) >= 1.9 else { return }
-            lifted(liftLast, speed: 0)
-        }
-        // Over the tabs the bar takes them away, down.
-        if browser.showingTabs {
-            lift = 1 - max(0, moved) / travel
-            return
-        }
-        if frozen == nil {
+        } else if frozen == nil {
             freeze()
-            // Pictured at once: the page goes from where the finger set
-            // off. Waited for: from where the finger is when it comes.
-            guard frozen != nil else { liftFrom = moved; return }
-            liftFrom = 0
+            // Start from the current finger position so fast flicks don't
+            // jump on the first frame after crossing the pan threshold.
+            grabFrom = moved
+            guard frozen != nil else { return }
         } else if first {
-            // Caught while still settling back into the page: it goes on
-            // from where it is, not from where the last drag left off.
-            liftFrom = moved + max(0, lift) * travel
+            // Caught while still settling back into the page: pick up from
+            // where the spring currently is on screen so nothing jumps.
+            if let activeFlight = flight {
+                let current = activeFlight.at()
+                walk = current.walk
+                lift = current.lift
+                flight = nil
+                moving = false
+                zoomFrom = nil
+                zoomFromLift = 0
+            }
+            grabFrom = CGPoint(x: moved.x - walk, y: moved.y + max(0, lift) * travel)
         }
-        let up = -(moved - liftFrom)
-        let was = lift
-        lift = up <= travel ? max(0, up / travel) : 1 + Self.give(up - travel) / travel
+        let dx = moved.x - grabFrom.x
+        let up = -(moved.y - grabFrom.y)
+        let wasLift = lift
+        lift = min(0.95, max(0, up / travel))
         // Felt where letting go would bring the tabs up.
-        if (was > 0.3) != (lift > 0.3) { Feel.cross() }
+        if (wasLift > 0.3) != (lift > 0.3) { Feel.cross() }
+
+        let reach = dx < 0 ? 1 : -1
+        // Past the first page there is nothing: the page gives, and comes
+        // back. Past the last there is a new one.
+        let open = browser.neighbour(reach) != nil || reach == 1
+        let nextWalk = open ? dx : dx * 0.25
+        walk = nextWalk
+
+        let upPoints = max(0, up)
+        let sidewaysDominant = upPoints < 24 || abs(nextWalk) > upPoints * 0.65
+        let threshold: CGFloat = peekSide == 0 ? 28 : 14
+        let nextPeek: Int
+        if sidewaysDominant && nextWalk > threshold && browser.neighbour(-1) != nil {
+            nextPeek = -1
+        } else if sidewaysDominant && nextWalk < -threshold {
+            nextPeek = 1
+        } else {
+            nextPeek = 0
+        }
+        if nextPeek != peekSide {
+            if nextPeek != 0 { Feel.tick() }
+            peekSide = nextPeek
+        }
     }
 
-    private func lifted(_ moved: CGFloat, speed: CGFloat) {
+    private func grabbed(_ moved: CGPoint, speed: CGPoint, page: CGSize) {
         dragging = false
-        if browser.showingTabs {
-            dropped(max(0, moved), speed: speed)
-            return
-        }
+        guard !landing else { return }
         // No picture yet (or already let go of): nothing went up, so all
         // that's left is to be sure nothing stays half up. A drag cut short
         // by a sheet over the app (the photo picker took the touches) left
         // the tabs' bar over the page in place of the pill (TestFlight).
         guard frozen != nil else {
-            if lift != 0 { settle(open: false, speed: 0) }
+            if lift != 0 || walk != 0 { settle(open: false, speed: 0) }
+            else { freeDrag = false }
             return
         }
-        settle(open: Self.goes(lift, up: -speed, opening: true), speed: -speed)
+        let up = -speed.y
+        let strongUpFlick = up > 280 && up > abs(speed.x) * 1.2
+        let wantsTabs = (peekSide == 0 ? (lift > 0.28 || up > 220) : strongUpFlick)
+        if wantsTabs {
+            peekSide = 0
+            zoomFrom = Zoom.freeRect(walk: walk, lift: lift, screen: page, x0: 0)
+            zoomFromLift = min(0.95, max(0, lift))
+            freeDrag = false
+            settle(open: true, speed: up)
+            return
+        }
+        let dx = moved.x - grabFrom.x
+        let reach = dx < 0 ? 1 : -1
+        let there = browser.neighbour(reach)
+        let open = there != nil || reach == 1
+        let landingAt = dx + speed.x * 0.15
+        let sameDirection = (landingAt < 0) == (dx < 0)
+        if open, sameDirection, (peekSide == reach || abs(landingAt) > page.width * 0.25) {
+            let end = CGFloat(-reach) * (page.width + Metrics.gap)
+            let token = UUID()
+            landing = true
+            landingTab = there
+            landingIsNew = there == nil
+            flight = SpringFlight(start: Date(), fromWalk: walk, toWalk: end, fromLift: lift, toLift: 0, response: still ? 0.14 : 0.28, token: token)
+            let dist = end - walk
+            let rawShare = abs(dist) > 0.5 && speed.x * dist > 0 ? speed.x / dist : 0
+            let share = max(0, min(5, rawShare))
+            withAnimation(
+                still ? Motion.quick : .interpolatingSpring(Spring(response: 0.28, dampingRatio: 1), initialVelocity: share),
+                completionCriteria: .removed
+            ) {
+                walk = end
+            } completion: {
+                guard landing, flight?.token == token else { return }
+                var now = Transaction()
+                now.disablesAnimations = true
+                withTransaction(now) {
+                    if let there {
+                        browser.select(there)
+                    } else {
+                        browser.newTab()
+                    }
+                    Feel.land()
+                    flight = nil
+                    landingTab = nil
+                    landingIsNew = false
+                    freeDrag = false
+                    peekSide = 0
+                    walk = 0
+                    lift = 0
+                    landing = false
+                    frozen = nil
+                }
+            }
+            withAnimation(still ? Motion.quick : .spring(response: 0.28, dampingFraction: 1)) {
+                lift = 0
+            }
+        } else {
+            peekSide = 0
+            let token = UUID()
+            flight = SpringFlight(start: Date(), fromWalk: walk, toWalk: 0, fromLift: lift, toLift: 0, response: still ? 0.14 : 0.32, token: token)
+            let share = abs(walk) > 0.5 ? max(-4, min(4, speed.x / -walk)) : 0
+            withAnimation(
+                still ? Motion.quick : .interpolatingSpring(Spring(response: 0.32, dampingRatio: 1), initialVelocity: share),
+                completionCriteria: .removed
+            ) {
+                walk = 0
+            } completion: {
+                guard !dragging, flight?.token == token else { return }
+                flight = nil
+                freeDrag = false
+                thaw()
+            }
+            withAnimation(still ? Motion.quick : .spring(response: 0.24, dampingFraction: 1)) {
+                lift = 0
+            }
+        }
     }
+
+    // MARK: - the sheet
 
     private func dropped(_ moved: CGFloat, speed: CGFloat) {
         settle(open: Self.goes(lift, up: -speed, opening: false), speed: -speed)
@@ -814,16 +890,24 @@ struct ContentView: View {
         let rate = speed / travel
         let left = target - lift
         let share = abs(left) < 0.02 ? 0 : max(-8, min(8, rate / left))
+        let response = still ? 0.14 : (open && zoomFrom != nil ? 0.22 + 0.05 * (1 - Double(zoomFromLift)) : 0.32)
+        let token = UUID()
+        flight = SpringFlight(start: Date(), fromWalk: walk, toWalk: 0, fromLift: lift, toLift: target, response: response, token: token)
         moving = true
         withAnimation(
             still ? Motion.quick : .interpolatingSpring(
-                Spring(response: 0.38, dampingRatio: 1), initialVelocity: share
+                Spring(response: response, dampingRatio: 1), initialVelocity: share
             ),
-            completionCriteria: .removed
+            completionCriteria: open ? .logicallyComplete : .removed
         ) {
             lift = target
+            walk = 0
         } completion: {
+            guard !dragging, flight?.token == token else { return }
+            flight = nil
             moving = false
+            zoomFrom = nil
+            zoomFromLift = 0
             thaw()
         }
         if browser.showingTabs != open {
@@ -831,6 +915,26 @@ struct ContentView: View {
             // move, not its start.
             DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0.12 : 0.26)) { Feel.land() }
             browser.showingTabs = open
+        }
+    }
+
+    private struct SpringFlight {
+        var start: Date
+        var fromWalk: CGFloat
+        var toWalk: CGFloat
+        var fromLift: CGFloat
+        var toLift: CGFloat
+        var response: Double
+        var token: UUID
+
+        func at(_ now: Date = Date()) -> (walk: CGFloat, lift: CGFloat) {
+            let t = max(0, now.timeIntervalSince(start))
+            let omega = 2 * Double.pi / max(0.05, response)
+            let remain = CGFloat((1 + omega * t) * exp(-omega * t))
+            return (
+                toWalk + (fromWalk - toWalk) * remain,
+                toLift + (fromLift - toLift) * remain
+            )
         }
     }
 }
