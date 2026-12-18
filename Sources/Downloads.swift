@@ -159,6 +159,50 @@ enum Present {
         top.present(picker, animated: true)
     }
 
+    /// A page's alert, confirm or prompt, as iOS's own alert. Its title is
+    /// the site asking, so a page can't dress its words up as Search's or
+    /// the iPhone's. `reply` is told exactly once, as WebKit wants: OK (with
+    /// what was typed, for a prompt) or not; an alert that couldn't be shown
+    /// answers as cancelled.
+    static func ask(
+        _ message: String, from frame: WKFrameInfo, cancel: Bool, text: String?,
+        reply: @escaping (Bool, String?) -> Void
+    ) {
+        let answer = Answer(reply)
+        guard let top = top() else { return }
+        let host = frame.securityOrigin.host
+        let alert = UIAlertController(
+            title: host.isEmpty ? String(localized: "This page says") : host,
+            message: message, preferredStyle: .alert
+        )
+        if let text { alert.addTextField { $0.text = text } }
+        if cancel {
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
+                answer.give(false, nil)
+            })
+        }
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { [weak alert] _ in
+            answer.give(true, alert?.textFields?.first?.text)
+        })
+        top.present(alert, animated: true)
+    }
+
+    /// Given once, whatever happens: let go without an answer, it answers
+    /// as cancelled.
+    private final class Answer {
+        private var reply: ((Bool, String?) -> Void)?
+
+        init(_ reply: @escaping (Bool, String?) -> Void) { self.reply = reply }
+
+        func give(_ ok: Bool, _ text: String?) {
+            let reply = reply
+            self.reply = nil
+            reply?(ok, text)
+        }
+
+        deinit { reply?(false, nil) }
+    }
+
     private static func top() -> UIViewController? {
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
