@@ -175,7 +175,10 @@ final class Browser: NSObject, ObservableObject {
         // Tabs left alone longer than asked are closed on the way in;
         // pinned ones never.
         let limit = Prefs.shared.autoClose.interval
-        for entry in saved.tabs {
+        // The tab that was in front is known by its place in the list written
+        // down: found as it comes back, as the tabs closed before it move it up.
+        var front: Tab?
+        for (index, entry) in saved.tabs.enumerated() {
             guard let url = URL(string: entry.url) else { continue }
             if let limit, entry.pin == nil, let seen = entry.seen, Date().timeIntervalSince(seen) > limit {
                 Snapshots.remove(entry.key ?? "")
@@ -191,17 +194,19 @@ final class Browser: NSObject, ObservableObject {
             tab.restore(url, title: entry.title, history: entry.history)
             if tab.icon == nil { Favicons.shared.prefetch(url) }
             tabs.append(tab)
+            if index == saved.active { front = tab }
         }
         closed = Session.readClosed()
-        if tabs.isEmpty || saved.active < 0 {
-            // Left on a new tab (or a private one): back on a new tab.
+        if let front {
+            activeID = front.id
+        } else {
+            // Left on a new tab (or a private one), or the tab in front was
+            // closed for being left alone: back on a new tab, not a pin.
             let fresh = Tab()
             prepare(fresh)
             tabs.append(fresh)
             activeID = fresh.id
             editing = Prefs.shared.welcomed
-        } else {
-            activeID = tabs[min(max(0, saved.active), tabs.count - 1)].id
         }
         active?.wake()
         Snapshots.prune(keeping: Set(tabs.map(\.key)))
