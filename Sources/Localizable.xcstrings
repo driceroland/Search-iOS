@@ -40,6 +40,16 @@
     "A": {
       "shouldTranslate": false
     },
+    "Cancel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        }
+      }
+    },
     "No suggestions until the custom engine has an https suggestions address.": {
       "localizations": {
         "fr": {
@@ -920,6 +930,16 @@
         }
       }
     },
+    "OK": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
     "On %@": {
       "localizations": {
         "fr": {
@@ -1566,6 +1586,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les régies publicitaires et les traqueurs tiers sont bloqués avant de se charger. Si un site ne marche plus, autorisez les publicités sur ce site seul dans « Ce site »."
+          }
+        }
+      }
+    },
+    "This page says": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page indique"
           }
         }
       }
