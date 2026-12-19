@@ -89,6 +89,10 @@ final class Browser: NSObject, ObservableObject {
     /// Pages closed lately, newest first, to bring back.
     @Published private(set) var closed: [Session.Entry] = []
     private var findWatch: NSObjectProtocol?
+    /// The last page that asked something (alert, confirm, prompt), when
+    /// it was answered, and how many it asked in a row, each the moment the
+    /// one before was answered.
+    private var questions: (page: ObjectIdentifier, at: Date, inARow: Int)?
     /// Bumped when what was typed can't be anywhere. The field shivers.
     @Published private(set) var refusals = 0
     /// A word over the pill, and gone: the Mac's toasts.
@@ -1248,6 +1252,98 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     func webViewDidClose(_ webView: WKWebView) {
         guard let tab = tabs.first(where: { $0.web === webView }) else { return }
         close(tab)
+    }
+
+    // MARK: - alert, confirm, prompt
+
+    /// What a page asks with alert(), confirm() and prompt(). Left to
+    /// itself WebKit takes each one as cancelled: the alert never showed,
+    /// confirm() was always false (a site's "Delete this?" did nothing) and
+    /// prompt() empty. The Mac answers them the same way (Dialogs.swift).
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor () -> Void
+    ) {
+        ask(webView, message, from: frame) { _, _ in completionHandler() }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor (Bool) -> Void
+    ) {
+        ask(webView, message, from: frame, cancel: true) { ok, _ in completionHandler(ok) }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor (String?) -> Void
+    ) {
+        ask(webView, prompt, from: frame, cancel: true, text: defaultText ?? "") { ok, typed in
+            completionHandler(ok ? typed ?? "" : nil)
+        }
+    }
+
+    /// Asked over the page in front only: one from a tab behind it or a
+    /// peek would pass for the page you're looking at, so it's answered as
+    /// dismissed at once. So is a page asking again the moment it's
+    /// answered, past the third time: an alert in a loop kept the pill out
+    /// of reach, and the tab couldn't be closed. It may ask again once it
+    /// has let a second go by.
+    private func ask(
+        _ webView: WKWebView, _ message: String, from frame: WKFrameInfo,
+        cancel: Bool = false, text: String? = nil, reply: @escaping (Bool, String?) -> Void
+    ) {
+        let page = ObjectIdentifier(webView)
+        var inARow = 1
+        if let last = questions, last.page == page, Date().timeIntervalSince(last.at) < 1 {
+            inARow = last.inARow + 1
+        }
+        guard active?.web === webView, inARow <= 3 else {
+            if inARow > 3 { questions = (page, Date(), inARow) }
+            reply(false, nil)
+            return
+        }
+        Present.ask(message, from: frame, cancel: cancel, text: text) { [weak self] ok, typed in
+            self?.questions = (page, Date(), inARow)
+            reply(ok, typed)
+        }
+    }
+
+    // MARK: - a site's own sign-in
+
+    /// A site behind a name and a password (HTTP Basic, Digest, NTLM): a
+    /// staging server, a router. Left to WebKit, it went on without one and
+    /// only the site's refusal showed, with no way in. Asked as the Mac asks
+    /// it (Dialogs.swift): one wrong answer gets another go, the second is
+    /// taken as "not for me". Kept for the session, not remembered. Every
+    /// other challenge, a certificate's above all, stays WebKit's own.
+    func webView(
+        _ webView: WKWebView,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest,
+               NSURLAuthenticationMethodNTLM].contains(space.authenticationMethod), !space.isProxy() else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        // Only the page in front asks, as with alert(): a tab behind asking
+        // would pass for the page you're looking at.
+        guard active?.web === webView, challenge.previousFailureCount < 2 else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        Present.signIn(challenge) { credential in
+            completionHandler(credential == nil ? .cancelAuthenticationChallenge : .useCredential, credential)
+        }
     }
 }
 

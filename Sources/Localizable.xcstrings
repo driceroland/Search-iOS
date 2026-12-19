@@ -4,6 +4,16 @@
     "": {
       "shouldTranslate": false
     },
+    "%@ asks you to sign in": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ vous demande de vous connecter"
+          }
+        }
+      }
+    },
     "%lld": {
       "shouldTranslate": false
     },
@@ -39,6 +49,26 @@
     },
     "A": {
       "shouldTranslate": false
+    },
+    "Cancel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom"
+          }
+        }
+      }
     },
     "No suggestions until the custom engine has an https suggestions address.": {
       "localizations": {
@@ -920,6 +950,16 @@
         }
       }
     },
+    "OK": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
     "On %@": {
       "localizations": {
         "fr": {
@@ -996,6 +1036,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autres appareils"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe"
           }
         }
       }
@@ -1310,6 +1360,16 @@
         }
       }
     },
+    "Sign In": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter"
+          }
+        }
+      }
+    },
     "Sign in to iCloud in the iPhone's Settings to sync.": {
       "localizations": {
         "fr": {
@@ -1480,6 +1540,16 @@
         }
       }
     },
+    "That wasn't accepted. Try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ça n’a pas été accepté. Réessayez."
+          }
+        }
+      }
+    },
     "The download didn't finish": {
       "localizations": {
         "fr": {
@@ -1550,6 +1620,16 @@
         }
       }
     },
+    "The site wants a name and a password.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le site demande un nom et un mot de passe."
+          }
+        }
+      }
+    },
     "The site's secure connection can't be trusted.": {
       "localizations": {
         "fr": {
@@ -1566,6 +1646,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les régies publicitaires et les traqueurs tiers sont bloqués avant de se charger. Si un site ne marche plus, autorisez les publicités sur ce site seul dans « Ce site »."
+          }
+        }
+      }
+    },
+    "This page says": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page indique"
           }
         }
       }

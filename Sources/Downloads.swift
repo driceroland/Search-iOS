@@ -159,6 +159,97 @@ enum Present {
         top.present(picker, animated: true)
     }
 
+    /// A page's alert, confirm or prompt, as iOS's own alert. Its title is
+    /// the site asking, so a page can't dress its words up as Search's or
+    /// the iPhone's. `reply` is told exactly once, as WebKit wants: OK (with
+    /// what was typed, for a prompt) or not; an alert that couldn't be shown
+    /// answers as cancelled.
+    static func ask(
+        _ message: String, from frame: WKFrameInfo, cancel: Bool, text: String?,
+        reply: @escaping (Bool, String?) -> Void
+    ) {
+        let answer = Answer(otherwise: (false, nil)) { reply($0.0, $0.1) }
+        guard let top = top() else { return }
+        let host = frame.securityOrigin.host
+        let alert = UIAlertController(
+            title: host.isEmpty ? String(localized: "This page says") : host,
+            message: message, preferredStyle: .alert
+        )
+        if let text { alert.addTextField { $0.text = text } }
+        if cancel {
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
+                answer.give((false, nil))
+            })
+        }
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { [weak alert] _ in
+            answer.give((true, alert?.textFields?.first?.text))
+        })
+        top.present(alert, animated: true)
+    }
+
+    /// A site asking for a name and a password itself, as a router, a
+    /// printer or a staging server does: its address is the title, as the
+    /// Mac's. `reply` is told exactly once, nil for Cancel; the fields say
+    /// what they are, so iOS can fill them from the passwords kept.
+    static func signIn(
+        _ challenge: URLAuthenticationChallenge, reply: @escaping (URLCredential?) -> Void
+    ) {
+        let answer = Answer<URLCredential?>(otherwise: nil, reply)
+        guard let top = top() else { return }
+        let space = challenge.protectionSpace
+        let scheme = space.protocol ?? "https"
+        let standard = space.port == 0 || space.port == (scheme == "https" ? 443 : 80)
+        let host = space.host.contains(":") ? "[\(space.host)]" : space.host
+        let origin = "\(scheme)://\(host)" + (standard ? "" : ":\(space.port)")
+        var words = space.realm.flatMap { $0.isEmpty ? nil : "“\($0)”" }
+            ?? String(localized: "The site wants a name and a password.")
+        if challenge.previousFailureCount > 0 { words += "\n" + String(localized: "That wasn't accepted. Try again.") }
+        let alert = UIAlertController(
+            title: String(localized: "\(origin) asks you to sign in"), message: words, preferredStyle: .alert
+        )
+        alert.addTextField {
+            $0.placeholder = String(localized: "Name")
+            $0.text = challenge.proposedCredential?.user
+            $0.textContentType = .username
+            $0.autocapitalizationType = .none
+            $0.autocorrectionType = .no
+        }
+        alert.addTextField {
+            $0.placeholder = String(localized: "Password")
+            $0.textContentType = .password
+            $0.isSecureTextEntry = true
+        }
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer.give(nil) })
+        alert.addAction(UIAlertAction(title: String(localized: "Sign In"), style: .default) { [weak alert] _ in
+            let fields = alert?.textFields ?? []
+            answer.give(URLCredential(
+                user: fields.first?.text ?? "", password: fields.last?.text ?? "", persistence: .forSession
+            ))
+        })
+        alert.preferredAction = alert.actions.last
+        top.present(alert, animated: true)
+    }
+
+    /// Given once, whatever happens: let go without an answer, it answers
+    /// as cancelled.
+    private final class Answer<Value> {
+        private var reply: ((Value) -> Void)?
+        private let otherwise: Value
+
+        init(otherwise: Value, _ reply: @escaping (Value) -> Void) {
+            self.otherwise = otherwise
+            self.reply = reply
+        }
+
+        func give(_ value: Value) {
+            let reply = reply
+            self.reply = nil
+            reply?(value)
+        }
+
+        deinit { reply?(otherwise) }
+    }
+
     private static func top() -> UIViewController? {
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
