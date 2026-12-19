@@ -270,6 +270,16 @@
         }
       }
     },
+    "Clear": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer"
+          }
+        }
+      }
+    },
     "Clear Cookies and Website Data": {
       "localizations": {
         "fr": {
