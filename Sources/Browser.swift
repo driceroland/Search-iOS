@@ -567,7 +567,9 @@ final class Browser: NSObject, ObservableObject {
     func find(_ tab: Tab) {
         finding = true
         tab.web.findInteraction?.presentFindNavigator(showingReplace: false)
-        // The find bar rides on the keyboard and goes with it.
+        // The find bar rides on the keyboard and goes with it. Asked again
+        // while it's up, one watch still: the one before would stay forever.
+        if let watch = findWatch { NotificationCenter.default.removeObserver(watch) }
         findWatch = NotificationCenter.default.addObserver(
             forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main
         ) { [weak self] _ in
