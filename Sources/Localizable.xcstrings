@@ -4,6 +4,16 @@
     "": {
       "shouldTranslate": false
     },
+    "%@ asks you to sign in": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ vous demande de vous connecter"
+          }
+        }
+      }
+    },
     "%lld": {
       "shouldTranslate": false
     },
@@ -46,6 +56,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Annuler"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom"
           }
         }
       }
@@ -1020,6 +1040,16 @@
         }
       }
     },
+    "Password": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe"
+          }
+        }
+      }
+    },
     "Paste and go": {
       "localizations": {
         "fr": {
@@ -1330,6 +1360,16 @@
         }
       }
     },
+    "Sign In": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter"
+          }
+        }
+      }
+    },
     "Sign in to iCloud in the iPhone's Settings to sync.": {
       "localizations": {
         "fr": {
@@ -1500,6 +1540,16 @@
         }
       }
     },
+    "That wasn't accepted. Try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ça n’a pas été accepté. Réessayez."
+          }
+        }
+      }
+    },
     "The download didn't finish": {
       "localizations": {
         "fr": {
@@ -1566,6 +1616,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Le site a mis trop de temps à répondre."
+          }
+        }
+      }
+    },
+    "The site wants a name and a password.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le site demande un nom et un mot de passe."
           }
         }
       }

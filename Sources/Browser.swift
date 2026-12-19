@@ -1315,6 +1315,36 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             reply(ok, typed)
         }
     }
+
+    // MARK: - a site's own sign-in
+
+    /// A site behind a name and a password (HTTP Basic, Digest, NTLM): a
+    /// staging server, a router. Left to WebKit, it went on without one and
+    /// only the site's refusal showed, with no way in. Asked as the Mac asks
+    /// it (Dialogs.swift): one wrong answer gets another go, the second is
+    /// taken as "not for me". Kept for the session, not remembered. Every
+    /// other challenge, a certificate's above all, stays WebKit's own.
+    func webView(
+        _ webView: WKWebView,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest,
+               NSURLAuthenticationMethodNTLM].contains(space.authenticationMethod), !space.isProxy() else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        // Only the page in front asks, as with alert(): a tab behind asking
+        // would pass for the page you're looking at.
+        guard active?.web === webView, challenge.previousFailureCount < 2 else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        Present.signIn(challenge) { credential in
+            completionHandler(credential == nil ? .cancelAuthenticationChallenge : .useCredential, credential)
+        }
+    }
 }
 
 /// The pill's fold: 0 open, 1 folded down to the site's name.
