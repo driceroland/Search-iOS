@@ -1266,18 +1266,30 @@ final class Chrome: ObservableObject {
     /// Told whenever the fold changes, for what the page is told it covers.
     var moved: (() -> Void)?
 
-    /// How far a page has to travel to fold the pill all the way.
-    private let travel: CGFloat = 44
+    /// A slow drag follows the page. A flick can cover the whole distance
+    /// in one callback, so keep its destination but limit the fold speed.
+    private let travel: CGFloat = 112
+    private var destination: CGFloat = 0
+    private var lastScroll: TimeInterval?
 
-    func follow(_ event: Scrolled) {
+    func follow(_ event: Scrolled, now: TimeInterval = CACurrentMediaTime()) {
         switch event {
         case .by(let delta):
-            let next = min(1, max(0, fold + delta / travel))
+            let elapsed = lastScroll.map { min(1.0 / 30, max(0, now - $0)) } ?? 1.0 / 60
+            lastScroll = now
+            // A reversal starts where the bar is, without making the
+            // finger undo the part of the flick it hasn't shown yet.
+            if (destination - fold) * delta < 0 { destination = fold }
+            destination = min(1, max(0, destination + delta / travel))
+            let step = CGFloat(elapsed / 0.16)
+            let next = min(fold + step, max(fold - step, destination))
             if next != fold { fold = next }
         case .top:
             unfold(animated: true)
         case .rest:
-            let target: CGFloat = fold > 0.5 ? 1 : 0
+            lastScroll = nil
+            let target: CGFloat = destination > 0.5 ? 1 : 0
+            destination = target
             folded = target == 1
             guard target != fold else { return }
             withAnimation(Motion.settle) { fold = target }
@@ -1285,6 +1297,8 @@ final class Chrome: ObservableObject {
     }
 
     func unfold(animated: Bool) {
+        lastScroll = nil
+        destination = 0
         folded = false
         guard fold != 0 else { return }
         if animated {

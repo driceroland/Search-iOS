@@ -63,6 +63,7 @@ logosystem.co (light top, sign-up modal with a form), news.ycombinator.com
 | 23 | Reader / Leave Reader | the article; the page again |
 | 24 | Hold menu | rises from the pill; tap outside puts it away |
 | 25 | Pill folds / unfolds while scrolling | follows the scroll; page's fixed elements don't move at all |
+| 25a | Short scroll, flick and reverse | Try with Hide the bar while scrolling off and on. The bar is partly open during a short drag. A quick flick shows intermediate sizes. Reversing starts opening it immediately. At the top it's fully open. |
 | 26 | Rotation | iPhone: portrait only in v1 (the layout isn't drawn for landscape) |
 | 27 | Dark mode | every surface dark; switching while open |
 | 28 | Page with fixed bottom elements | above the pill and the blur, open or folded |
