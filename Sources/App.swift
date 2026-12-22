@@ -69,8 +69,13 @@ struct ContentView: View {
 
     /// How far the pages are walked sideways, in points.
     @State private var walk: CGFloat = 0
-    /// A walk let go of and on its way; the pill waits for it.
-    @State private var landing = false
+    /// Once the finger lets go, the pill names the destination but the
+    /// live page is still the old one. Keep the first tap until they agree.
+    private struct Landing {
+        let tab: Tab?
+        var tap: Pill.PageAction?
+    }
+    @State private var landing: Landing?
     /// How far the sheet of tabs is up: 0 down, 1 up.
     @State private var lift: CGFloat = 0
     /// How far a finger goes to bring the tabs all the way: short, so the
@@ -186,14 +191,15 @@ struct ContentView: View {
                 // tabs: where you are becomes New tab, Back leaves by the
                 // side, Tabs becomes Bookmarks. Never put away and brought
                 // back: it changes where it stands.
-                if let tab = browser.active {
+                if let tab = landing?.tab ?? browser.active {
                     Pill(
                         tab: tab,
                         chrome: browser.chrome,
                         count: browser.tabs.count,
                         heading: heading(width: width),
+                        landing: landing != nil,
                         space: space,
-                        type: { withAnimation(still ? Motion.quick : keyboard.curve) { browser.edit() } },
+                        pageAction: { tapped($0, on: tab) },
                         tabs: { Feel.tick(); browser.showingTabs = true },
                         hold: { withAnimation(Motion.settle) { browser.holding = true } },
                         closeAll: { browser.askingCloseAll = true },
@@ -213,11 +219,9 @@ struct ContentView: View {
                     )
                     .modifier(HideOnScroll(chrome: browser.chrome, over: browser.showingTabs))
                     .opacity(browser.finding || browser.editing || browser.zapping != nil ? 0 : 1)
-                    // Free as soon as it's on its way back: a thumb that came
-                    // straight back for the tabs found it deaf until the
-                    // page had quite finished landing. Over the tabs at
-                    // once too, so two quick taps on Tabs open a new one.
-                    .allowsHitTesting(!landing && !browser.holding && !browser.finding && !browser.editing && browser.zapping == nil)
+                    // Walking past the last tab opens the field on its own.
+                    .allowsHitTesting((landing == nil || landing?.tab != nil)
+                        && !browser.holding && !browser.finding && !browser.editing && browser.zapping == nil)
                 }
 
                 // Hide Elements: its own bar where the pill was, until Done.
@@ -670,7 +674,7 @@ struct ContentView: View {
 
     /// Nothing moving any more: the live page again.
     private func thaw() {
-        guard walk == 0, lift == 0, !landing else { return }
+        guard walk == 0, lift == 0, landing == nil else { return }
         frozen = nil
         frozenID = nil
     }
@@ -678,13 +682,33 @@ struct ContentView: View {
     /// The site the pill names while a walk is far enough to land on another
     /// page.
     private func heading(width: CGFloat) -> String? {
+        if let landing { return landing.tab?.short ?? "New tab" }
         guard abs(walk) > width * 0.33 else { return nil }
         if let there = browser.neighbour(walk < 0 ? 1 : -1) { return there.short }
         return walk < 0 ? "New tab" : nil
     }
 
+    private func tapped(_ action: Pill.PageAction, on tab: Tab) {
+        if let landing {
+            if landing.tab === tab, landing.tap == nil { self.landing?.tap = action }
+            return
+        }
+        guard browser.active === tab else { return }
+        switch action {
+        case .edit:
+            withAnimation(still ? Motion.quick : keyboard.curve) {
+                browser.chrome.unfold(animated: false)
+                browser.edit()
+            }
+        case .back:
+            guard tab.canGoBack else { return }
+            Feel.tick()
+            tab.back()
+        }
+    }
+
     private func walking(_ moved: CGFloat, width: CGFloat) {
-        guard !landing else { return }
+        guard landing == nil else { return }
         dragging = true
         if frozen == nil {
             freeze()
@@ -704,7 +728,7 @@ struct ContentView: View {
 
     private func walked(_ moved: CGFloat, speed: CGFloat, width: CGFloat) {
         dragging = false
-        guard !landing else { return }
+        guard landing == nil else { return }
         guard frozen != nil else { return }
         let moved = moved - walkFrom
         let reach = moved < 0 ? 1 : -1
@@ -718,23 +742,29 @@ struct ContentView: View {
             return
         }
         let end = CGFloat(-reach) * (width + Metrics.gap)
-        landing = true
+        let leaving = browser.activeID
+        landing = Landing(tab: there)
         withAnimation(still ? Motion.quick : Motion.thrown(velocity: speed, distance: end - walk)) {
             walk = end
         } completion: {
+            // A tab may have closed or a link opened during the slide.
+            let valid = browser.activeID == leaving && browser.neighbour(reach) === there
+            let tap = landing?.tap
             var now = Transaction()
             now.disablesAnimations = true
             withTransaction(now) {
+                walk = 0
+                landing = nil
+                frozen = nil
+                guard valid else { return }
                 if let there {
                     browser.select(there)
                 } else {
                     browser.newTab()
                 }
                 Feel.land()
-                walk = 0
-                landing = false
-                frozen = nil
             }
+            if valid, let tap, let there { tapped(tap, on: there) }
         }
     }
 
