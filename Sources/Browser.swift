@@ -506,7 +506,7 @@ final class Browser: NSObject, ObservableObject {
         controller.add(ZapRelay(self), name: Zap.handler)
         cover(tab)
         tab.scrolled = { [weak self, weak tab] event in
-            guard let self, let tab, tab.id == self.activeID else { return }
+            guard let self, let tab, tab.id == self.activeID, !self.editing else { return }
             self.chrome.follow(event)
         }
         tab.$address

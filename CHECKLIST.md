@@ -41,10 +41,12 @@ logosystem.co (light top, sign-up modal with a form), news.ycombinator.com
 | 1 | Launch, tabs restored | first frames: the front tab's picture, then its page, no white flash; only the front tab loads |
 | 2 | Launch, no tabs | the field is up on an empty page, the breath under it |
 | 3 | Open the field (tap pill) | the pill turns into the field, one element, nothing left behind |
+| 3a | Tap the folded address while the page is still scrolling | one tap opens the field. Dismiss it and the bar stays open. Tapping beside the folded address just expands the bar. |
 | 4 | Close the field (tap page, drag down, Go) | field turns back into the pill; keyboard leaves at once (device only) |
 | 5 | Typing, suggestions, completion | suggestions above the field, first one taken, completion greyed after the caret |
 | 6 | Go: address and search | address loads; words search with the chosen engine |
 | 7 | Walk to the next tab | page follows the finger, neighbour's picture beside it, lands, live page takes over without a change |
+| 7a | Tap the address or Back as a swipe lands | the field opens with the destination address or Back goes back once on that tab. Try both directions with history on just one tab. The tab left behind is unchanged. |
 | 8 | Walk back | same, the other way |
 | 9 | Walk past the first tab | the page gives, springs back |
 | 10 | Walk past the last tab | a new tab |
