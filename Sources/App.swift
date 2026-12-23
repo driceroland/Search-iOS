@@ -116,6 +116,10 @@ struct ContentView: View {
             let pageWidth = width
             let pageX: CGFloat = 0
             let page = CGSize(width: pageWidth, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+            // Where all this starts across the screen: past the sidebar, when
+            // it shows. Cards say where they are on the screen; the page on
+            // its way to one is placed from here.
+            let left = geo.frame(in: .global).minX - geo.safeAreaInsets.leading
             ZStack(alignment: .bottom) {
                 // Behind the pages: a grey, not black, so the clock can still
                 // be read when the page steps back for the sheet.
@@ -134,7 +138,7 @@ struct ContentView: View {
                     .allowsHitTesting(browser.editing)
 
                 // The cards and the pins, under the page as it shrinks.
-                sheet(.tabs, size: CGSize(width: width, height: geo.size.height), screen: page, pageX: pageX)
+                sheet(.tabs, size: CGSize(width: width, height: geo.size.height), screen: page, pageX: pageX, left: left)
 
                 // The page on its way into its card, or out of it: over the
                 // cards, so it lands on one rather than behind it. Laid over
@@ -152,7 +156,7 @@ struct ContentView: View {
                                 progress: max(0, min(1, lift)),
                                 screen: page,
                                 x0: pageX,
-                                target: target,
+                                target: target.offsetBy(dx: -left, dy: 0),
                                 tab: browser.active,
                                 nameAbove: Prefs.shared.tabDeck
                             )
@@ -180,7 +184,7 @@ struct ContentView: View {
                     .ignoresSafeArea()
 
                 // The buttons along the top, coming down over the page.
-                sheet(.chrome, size: CGSize(width: width, height: geo.size.height), screen: page, pageX: pageX)
+                sheet(.chrome, size: CGSize(width: width, height: geo.size.height), screen: page, pageX: pageX, left: left)
 
                 // Over everything, and the same thing on a page and over the
                 // tabs: where you are becomes New tab, Back leaves by the
@@ -513,7 +517,7 @@ struct ContentView: View {
         return Metrics.foot(safeBottom)
     }
 
-    private func sheet(_ layer: Sheet.Layer, size: CGSize, screen: CGSize, pageX: CGFloat) -> some View {
+    private func sheet(_ layer: Sheet.Layer, size: CGSize, screen: CGSize, pageX: CGFloat, left: CGFloat) -> some View {
         Sheet(
             browser: browser,
             space: space,
@@ -541,7 +545,7 @@ struct ContentView: View {
             },
             zooming: zoomShown ? browser.activeID : nil,
             layer: layer,
-            anchor: zoomTarget,
+            anchor: zoomTarget?.offsetBy(dx: -left, dy: 0),
             screen: screen,
             pageX: pageX
         )
