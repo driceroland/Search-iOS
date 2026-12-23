@@ -53,8 +53,10 @@ struct Sheet: View {
     /// A line lifted to be put somewhere else.
     @State private var carried: Tab?
     @ObservedObject private var prefs = Prefs.shared
-    /// How wide the cards have to share.
-    @State private var gridWidth: CGFloat = 360
+    /// How wide the cards and the pins have to share. Worked out from the
+    /// screen, not measured from the cards: the pins are laid out at this
+    /// width, so a measured one could grow with a Duo but never shrink back.
+    private var gridWidth: CGFloat { max(80, screen.width - padL - padR) }
     /// How tall the cards really are, all of them, as laid out (names grow
     /// with the iPhone's text size, so no sum of guesses holds).
     @State private var gridContent: CGFloat = 0
@@ -382,7 +384,7 @@ struct Sheet: View {
     private var pictureHeight: CGFloat {
         // The screen's own shape, as far as a card can take it: a screen
         // held sideways makes a wider card, so the page's top fits it.
-        let shape = screen.width > 1 ? max(0.75, min(1.3, screen.height / screen.width)) : 1.3
+        let shape = screen.width > 1 ? max(0.68, min(1.3, screen.height / screen.width)) : 1.3
         return (cardWidth * shape).rounded()
     }
     private var cardHeight: CGFloat { pictureHeight + 26 }
@@ -445,8 +447,6 @@ struct Sheet: View {
             } action: { _, room in self.room = room }
             .scrollPosition($position)
             .scrollIndicators(.hidden)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 - padL - padR }
-            .onChange(of: rail) { _, _ in gridWidth = max(80, gridWidth) }
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.contentOffset.y + geo.contentInsets.top
             } action: { _, offset in
