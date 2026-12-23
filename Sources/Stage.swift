@@ -437,7 +437,10 @@ struct Zoom: View, Animatable {
         .shadow(color: .black.opacity(0.14 * Double(p)), radius: 12 / max(0.01, scale), y: 4 / max(0.01, scale))
         .scaleEffect(scale, anchor: .topLeading)
         .offset(x: x0 + (target.minX - x0) * p, y: target.minY * p)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Never bigger than the room it's given: a card taller in shape than
+        // the screen made this taller too, and centred, it flew too high and
+        // dropped onto its card at the end.
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .topLeading) {
             if let tab {
                 // At the card's own width from the start, so its words are
