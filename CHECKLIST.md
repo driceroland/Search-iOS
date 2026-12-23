@@ -169,3 +169,20 @@ Check: Settings shows "Default
 browser app"; choose Search in iOS Settings; a link tapped in Mail or
 Messages opens in a new tab in front, over Settings, the welcome or the
 tabs; a passkey sign-in works on a site that offers one.
+
+## Bookmark sync (#2755)
+
+Use a disposable test account and synthetic bookmarks on both devices.
+
+- Start with 20 sites, including a folder. Resume with only the phone's
+  bookmark file missing, then with both the file and cached record missing.
+  With no new Mac edits, all 20 should return. Saving tabs alone sends no
+  bookmark changes.
+- Add a site on the phone. Both devices should show 21. Add a different
+  site on each while offline, then reconnect in either order. Both should
+  show 23 and stop sending changes. Restart both and check again.
+- Remove one agreed site on the Mac. Confirm it leaves the phone. In
+  Settings choose Restore Bookmarks and a copy from before that change.
+  Newer additions stay. Restoring twice should add no duplicates.
+- Try an import spanning multiple parts and a folder crossing a part
+  boundary. Check that the folder appears once and ordering survives.
