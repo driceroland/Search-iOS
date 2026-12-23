@@ -8,7 +8,17 @@ import Combine
 @MainActor
 final class Browser: NSObject, ObservableObject {
     @Published private(set) var tabs: [Tab] = []
-    @Published private(set) var activeID: Tab.ID?
+    @Published private(set) var activeID: Tab.ID? {
+        // Only the tab in front is told as the pill folds: one left with it
+        // folded came back with its fixed bottom bar under the open pill.
+        // Opened first: a tab starts with the pill open however it came to
+        // the front, the one before it closed included.
+        didSet {
+            guard activeID != oldValue else { return }
+            chrome.unfold(animated: false)
+            if let active { cover(active) }
+        }
+    }
 
     @Published var editing = false {
         didSet {
