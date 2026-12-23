@@ -73,7 +73,7 @@ final class Sync: NSObject, ObservableObject {
     static let shared = Sync()
 
     static let containerID = "iCloud.com.officecommun.search"
-    static let zoneID = CKRecordZone.ID(zoneName: "Search", ownerName: CKCurrentUserDefaultName)
+    nonisolated static let zoneID = CKRecordZone.ID(zoneName: "Search", ownerName: CKCurrentUserDefaultName)
     /// The Mac's first space, whose pins are the ones there were before spaces.
     static let firstSpace = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
 
@@ -128,15 +128,12 @@ final class Sync: NSObject, ObservableObject {
 
     func start() {
         guard engine == nil else { return }
-        // A resumed engine only fetches changes. Repair a missing local
-        // file before the first edit, even if the next fetch is empty.
-        needsBookmarkFetch = meta.state != nil && meta.values["bookmarks"] == nil
-        if meta.joined { recoverBookmarks() }
         let database = CKContainer(identifier: Sync.containerID).privateCloudDatabase
         var config = CKSyncEngine.Configuration(database: database, stateSerialization: meta.state, delegate: self)
         config.automaticallySync = true
         let engine = CKSyncEngine(config)
         self.engine = engine
+        prepareBookmarks(engine.state.pendingRecordZoneChanges)
         if meta.state == nil {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Sync.zoneID))])
         }
@@ -183,28 +180,54 @@ final class Sync: NSObject, ObservableObject {
     /// Back in front: anything new from the other devices.
     func refresh() {
         guard let engine else { return }
-        if !meta.joined || needsBookmarkFetch {
+        if !meta.joined || needsBookmarkFetch || meta.bookmarks?.waiting.isEmpty == false {
             Task.detached { await self.join() }
             return
-        }
-        if let waiting = meta.bookmarks?.waiting, !waiting.isEmpty {
-            receiveBookmarks(Array(waiting.values))
         }
         Task.detached { try? await engine.fetchChanges() }
     }
 
-    /// A saved change token without a bookmark record can miss an
-    /// unchanged Mac list forever. Read only the numbered bookmark records,
-    /// without resetting the engine or dropping pending changes to other data.
-    private static func fetchBookmarks() async throws -> [CKRecord] {
+    /// A resumed engine skips unchanged records. Read the numbered parts
+    /// directly if the cache can't supply a complete list.
+    private func prepareBookmarks(_ pending: [CKSyncEngine.PendingRecordZoneChange]) {
+        let cache = BookmarkSync.parts(meta.values)
+        func broken(_ parts: [String: Data]) -> Bool {
+            !BookmarkSync.whole(parts) || (try? BookmarkSync.read(parts)) == nil
+        }
+        needsBookmarkFetch = meta.state != nil && (cache.isEmpty || broken(cache) || broken(meta.bookmarks?.agreed ?? [:]))
+        guard meta.joined else { return }
+        if meta.bookmarks == nil {
+            meta.bookmarks = BookmarkSync(agreed: cache)
+            // Before the upgrade the cache could contain an unconfirmed edit.
+            if pending.contains(where: {
+                if case .saveRecord(let id) = $0 { return Self.bookmarksPart(id.recordName) != nil }
+                return false
+            }) { meta.bookmarks?.unsure = true }
+        }
+        if needsBookmarkFetch { meta.bookmarks?.unsure = true }
+        recoverBookmarks()
+        save()
+    }
+
+    private static func fetchBookmarks(known: Set<String>) async throws -> ([CKRecord], [CKRecord.ID]) {
         let database = CKContainer(identifier: containerID).privateCloudDatabase
         var records: [CKRecord] = []
+        var missing: [CKRecord.ID] = []
+        var remaining = Set(known.compactMap(bookmarksPart))
+        var part = 1
         while true {
+            let key = bookmarksKey(part)
+            let id = record(key)
+            remaining.remove(part)
             do {
-                let key = bookmarksKey(records.count + 1)
-                records.append(try await database.record(for: record(key)))
-            } catch let error as CKError where error.code == .unknownItem {
-                return records
+                records.append(try await database.record(for: id))
+                part += 1
+            } catch let error as NSError where error.domain == CKError.errorDomain
+                && error.code == CKError.unknownItem.rawValue {
+                if known.contains(key) { missing.append(id) }
+                // Check known trailing parts even across a hole.
+                guard let next = remaining.min() else { return (records, missing) }
+                part = next
             }
         }
     }
@@ -217,11 +240,18 @@ final class Sync: NSObject, ObservableObject {
         do {
             try await engine.fetchChanges()
             guard self.engine === engine else { return }
-            if needsBookmarkFetch, meta.values["bookmarks"] == nil {
-                let records = try await Self.fetchBookmarks()
+            if needsBookmarkFetch {
+                let fields = meta.fields
+                var known = Set(BookmarkSync.parts(meta.values).keys)
+                if let state = meta.bookmarks {
+                    known.formUnion(state.agreed.keys)
+                    known.formUnion(state.waiting.keys)
+                }
+                let (records, missing) = try await Self.fetchBookmarks(known: known)
                 guard self.engine === engine else { return }
-                // A notification may have provided a fresher copy during the read.
-                if meta.values["bookmarks"] == nil { fetched(records, deleted: []) }
+                // A notification may have arrived while the reads were in flight.
+                func unchanged(_ id: CKRecord.ID) -> Bool { fields[id.recordName] == meta.fields[id.recordName] }
+                fetched(records.filter { unchanged($0.recordID) }, deleted: missing.filter(unchanged))
             }
             needsBookmarkFetch = false
             problem = nil
@@ -234,9 +264,7 @@ final class Sync: NSObject, ObservableObject {
         let first = !meta.joined
         if first { recoverBookmarks(importing: true) }
         meta.joined = true
-        if let waiting = meta.bookmarks?.waiting, !waiting.isEmpty {
-            receiveBookmarks(Array(waiting.values))
-        }
+        settleBookmarks()
         if bookmarkProblem == nil { putBookmarks(Bookmarks.shared.roots) }
         save()
         browser.map(publish)
@@ -264,24 +292,29 @@ final class Sync: NSObject, ObservableObject {
     }
 
     fileprivate func bookmarkWriteFailed() {
-        bookmarkProblem = "Couldn't save bookmarks on this device. Check available storage."
+        bookmarkProblem = String(localized: "Couldn't save bookmarks on this device. Check available storage.")
     }
 
     private func bookmarkFailure(_ error: Error) {
         bookmarkProblem = error as? BookmarkSync.Failure == .backup
-            ? "Couldn't back up bookmarks. Sync paused for bookmarks."
-            : "Couldn't read all bookmark records. Sync paused for bookmarks."
+            ? String(localized: "Couldn't back up bookmarks. Sync paused for bookmarks.")
+            : String(localized: "Couldn't read all bookmark records. Sync paused for bookmarks.")
     }
 
     private func recoverBookmarks(importing: Bool = false) {
-        let cache = BookmarkSync.parts(meta.values)
+        // A bad part mustn't prevent recovery of the rest, even on first join.
+        let cache = BookmarkSync.parts(meta.values).filter { (try? BookmarkSync.read([$0.key: $0.value])) != nil }
         do {
-            let mine = Bookmarks.shared.roots
+            let mine = BookmarkSync.distinct(Bookmarks.shared.roots)
             let cached = try BookmarkSync.read(cache)
-            let roots = importing ? BookmarkSync.join(cached, mine, importing: true) : BookmarkSync.join(mine, cached)
-            try Bookmarks.shared.adopt(roots)
-            if importing || meta.bookmarks == nil { meta.bookmarks = BookmarkSync(agreed: cache) }
-            bookmarkProblem = meta.bookmarks?.waiting.isEmpty == false ? "Waiting to retry bookmark sync." : nil
+            if importing {
+                try Bookmarks.shared.adopt(BookmarkSync.join(cached, mine, importing: true))
+                meta.bookmarks = BookmarkSync(agreed: cache)
+            } else {
+                let recover = Bookmarks.shared.missingFile || BookmarkSync.wiped(cached, in: mine)
+                try Bookmarks.shared.adopt(recover ? BookmarkSync.join(mine, cached) : mine)
+            }
+            bookmarkProblem = meta.bookmarks?.waiting.isEmpty == false ? String(localized: "Waiting to retry bookmark sync.") : nil
         } catch { bookmarkFailure(error) }
     }
 
@@ -292,9 +325,11 @@ final class Sync: NSObject, ObservableObject {
         for record in records {
             let key = record.recordID.recordName
             guard Sync.bookmarksPart(key) != nil else { apply(record); continue }
+            if let came = record.modificationDate,
+               let known = meta.fields[key].flatMap(Sync.record(fields:))?.modificationDate,
+               came < known { continue }
             meta.fields[key] = Sync.fields(of: record)
-            // Stage unreadable records too, blocking just bookmarks until
-            // the missing payload is delivered again.
+            // Keep unreadable parts until the end of the fetch.
             let data = record.encryptedValues["data"] as? Data ?? Data()
             let at = record["at"] as? Date ?? record.modificationDate ?? .distantPast
             changes.append(.init(key: key, data: data, at: at))
@@ -308,8 +343,13 @@ final class Sync: NSObject, ObservableObject {
         receiveBookmarks(changes)
     }
 
-    private func receiveBookmarks(_ changes: [BookmarkSync.Change]) {
-        guard !changes.isEmpty else { return }
+    private func settleBookmarks() {
+        guard meta.joined, !needsBookmarkFetch, meta.bookmarks?.waiting.isEmpty == false else { return }
+        receiveBookmarks([], settled: true)
+    }
+
+    private func receiveBookmarks(_ changes: [BookmarkSync.Change], settled: Bool = false) {
+        guard settled || !changes.isEmpty else { return }
         defer { save() }
         guard meta.joined else {
             for change in changes {
@@ -321,18 +361,19 @@ final class Sync: NSObject, ObservableObject {
         var state = meta.bookmarks ?? BookmarkSync(agreed: BookmarkSync.parts(meta.values))
         for change in changes { state.waiting[change.key] = change }
         meta.bookmarks = state
+        guard !needsBookmarkFetch else { return }
         let changes = Array(state.waiting.values)
         state.waiting.removeAll()
         let localDate = changes.compactMap { meta.at[$0.key] }.max() ?? .distantPast
         do {
-            let roots = try state.receive(changes, local: Bookmarks.shared.roots, localDate: localDate)
+            let roots = try state.receive(changes, local: Bookmarks.shared.roots, localDate: localDate, settled: settled)
             try Bookmarks.shared.adopt(roots)
             bookmarkProblem = nil
             meta.bookmarks = state
             for key in BookmarkSync.parts(meta.values).keys { meta.values[key] = nil }
             for (key, data) in state.agreed { meta.values[key] = data }
             for change in changes { meta.at[change.key] = change.data == nil ? nil : change.at }
-            putBookmarks(roots)
+            putBookmarks(roots, after: max(localDate, changes.map(\.at).max() ?? .distantPast))
         } catch { bookmarkFailure(error) }
     }
 
@@ -340,16 +381,20 @@ final class Sync: NSObject, ObservableObject {
     /// (SYNC.md, "Big bookmark lists"). Nothing goes when the tree is what
     /// the parts kept here already say, however they were cut; parts above
     /// the last are deleted when the tree got shorter.
-    func putBookmarks(_ roots: [Bookmark]) {
+    func putBookmarks(_ roots: [Bookmark], after: Date = .distantPast) {
         guard !needsBookmarkFetch, bookmarkProblem == nil, !roots.isEmpty || Bookmarks.shared.emptiedByHand,
               let engine, meta.joined, let mine = try? Sync.encoder.encode(roots),
               let whole = Sync.normal(mine) else { return }
         let kept = Sync.bookmarksParts(in: meta.values)
         let last = Sync.joinBookmarks(kept.map(\.data))
         let outgoing = Sync.carryBookmarkFields(whole, over: last)
-        if let last, Sync.normal(last) == outgoing { return }
+        guard last.flatMap(Sync.normal) != outgoing || !BookmarkSync.whole(meta.values),
+              !BookmarkSync.says(meta.values, roots) else { return }
+        // Stay ahead of every part, including ones from a faster clock.
+        let newest = max(after, kept.compactMap { meta.at[$0.key] }.max() ?? .distantPast)
+        let stamp = max(Date(), newest.addingTimeInterval(0.001))
         let parts = Sync.splitBookmarks(outgoing)
-        for (n, data) in parts.enumerated() { putData(Sync.bookmarksKey(n + 1), data) }
+        for (n, data) in parts.enumerated() { putData(Sync.bookmarksKey(n + 1), data, at: stamp) }
         for (key, _) in kept where (Sync.bookmarksPart(key) ?? 0) > parts.count {
             meta.values[key] = nil
             meta.at[key] = nil
@@ -422,10 +467,10 @@ final class Sync: NSObject, ObservableObject {
         putData(key, data)
     }
 
-    private func putData(_ key: String, _ data: Data) {
+    private func putData(_ key: String, _ data: Data, at: Date = Date()) {
         guard let engine, meta.joined, meta.values[key] != data else { return }
         meta.values[key] = data
-        meta.at[key] = Date()
+        meta.at[key] = at
         save()
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(Sync.record(key))])
     }
@@ -556,7 +601,8 @@ final class Sync: NSObject, ObservableObject {
             let key = saved.recordID.recordName
             meta.fields[key] = Sync.fields(of: saved)
             if Sync.bookmarksPart(key) != nil, let data = saved.encryptedValues["data"] as? Data {
-                meta.bookmarks?.agreed[key] = data
+                let sending = BookmarkSync.parts(meta.values)
+                meta.bookmarks?.saved(key, data, sending: sending)
             }
         }
         for id in changes.deletedRecordIDs where Sync.bookmarksPart(id.recordName) != nil {
@@ -668,7 +714,7 @@ final class Sync: NSObject, ObservableObject {
             self.saving = false
             do {
                 try JSONEncoder().encode(self.meta).write(to: Sync.file, options: .atomic)
-            } catch { self.problem = "Couldn't save the sync state on this iPhone." }
+            } catch { self.problem = String(localized: "Couldn't save the sync state on this iPhone.") }
         }
     }
 
@@ -683,7 +729,7 @@ final class Sync: NSObject, ObservableObject {
     static func bookmarksKey(_ part: Int) -> String { part <= 1 ? "bookmarks" : "bookmarks.\(part)" }
 
     /// Which part a record name is, or nil when it isn't one.
-    static func bookmarksPart(_ key: String) -> Int? {
+    nonisolated static func bookmarksPart(_ key: String) -> Int? {
         if key == "bookmarks" { return 1 }
         guard key.hasPrefix("bookmarks."), let part = Int(key.dropFirst("bookmarks.".count)), part >= 2 else { return nil }
         return part
@@ -842,6 +888,10 @@ extension Sync: CKSyncEngineDelegate {
             await MainActor.run {
                 self.fetched(changes.modifications.map(\.record), deleted: changes.deletions.map(\.recordID))
             }
+        case .didFetchRecordZoneChanges(let result):
+            if result.zoneID == Sync.zoneID, result.error == nil {
+                await MainActor.run { self.settleBookmarks() }
+            }
         case .sentRecordZoneChanges(let changes):
             await MainActor.run { self.sent(changes) }
         default:
@@ -852,7 +902,19 @@ extension Sync: CKSyncEngineDelegate {
     nonisolated func nextRecordZoneChangeBatch(
         _ context: CKSyncEngine.SendChangesContext, syncEngine: CKSyncEngine
     ) async -> CKSyncEngine.RecordZoneChangeBatch? {
-        let pending = syncEngine.state.pendingRecordZoneChanges.filter { context.options.scope.contains($0) }
+        // A pending deletion bypasses the record provider. Hold it too
+        // until we've checked every part of the list.
+        let holdBookmarks = await MainActor.run { self.needsBookmarkFetch || self.bookmarkProblem != nil }
+        let pending = syncEngine.state.pendingRecordZoneChanges.filter { change in
+            guard context.options.scope.contains(change) else { return false }
+            if holdBookmarks {
+                switch change {
+                case .saveRecord(let id), .deleteRecord(let id): return Sync.bookmarksPart(id.recordName) == nil
+                @unknown default: break
+                }
+            }
+            return true
+        }
         guard !pending.isEmpty else { return nil }
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: pending) { id in
             await MainActor.run { self.record(for: id) }
@@ -869,6 +931,7 @@ final class Bookmarks: ObservableObject {
     static let shared = Bookmarks()
 
     @Published private(set) var roots: [Bookmark] = []
+    private(set) var missingFile = true
 
     private static var file: URL { Store.file("bookmarks.json") }
 
@@ -876,6 +939,7 @@ final class Bookmarks: ObservableObject {
         if let data = try? Data(contentsOf: Bookmarks.file),
            let saved = try? JSONDecoder().decode([Bookmark].self, from: data) {
             roots = saved
+            missingFile = false
         }
     }
 
@@ -903,10 +967,14 @@ final class Bookmarks: ObservableObject {
     /// Includes the copies made by earlier versions. A restore only
     /// adds missing items, so a newer bookmark is never overwritten.
     static var copies: [URL] {
-        let folder = Store.folder
-        return ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix("bookmarks.before-") && $0.pathExtension == "json" }
-            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey]
+        let files = try? FileManager.default.contentsOfDirectory(at: Store.folder, includingPropertiesForKeys: Array(keys))
+        return (files ?? []).compactMap { file -> (URL, Date)? in
+            guard file.lastPathComponent.hasPrefix("bookmarks.before-"), file.pathExtension == "json",
+                  let info = try? file.resourceValues(forKeys: keys), info.isRegularFile == true,
+                  let date = info.contentModificationDate else { return nil }
+            return (file, date)
+        }.sorted { $0.1 > $1.1 }.map(\.0)
     }
 
     func restore(_ file: URL) throws {
@@ -920,11 +988,15 @@ final class Bookmarks: ObservableObject {
 
     func adopt(_ fresh: [Bookmark]) throws {
         guard fresh != roots else { return }
-        if BookmarkSync.losesItems(roots, fresh) {
+        if BookmarkSync.lost(roots, fresh) > 0 {
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
             do {
                 let file = Store.file("bookmarks.before-\(stamp)-\(UUID().uuidString).json")
                 try JSONEncoder().encode(roots).write(to: file, options: .atomic)
+                let previous = Self.copies.filter { $0.lastPathComponent != file.lastPathComponent }
+                for old in previous.dropFirst(19) {
+                    try? FileManager.default.removeItem(at: old)
+                }
             } catch { throw BookmarkSync.Failure.backup }
         }
         roots = fresh
@@ -941,6 +1013,7 @@ final class Bookmarks: ObservableObject {
     private static let writing = DispatchQueue(label: "bookmarks.write", qos: .utility)
 
     private func write() {
+        missingFile = false
         let list = roots
         let file = Bookmarks.file
         Bookmarks.writing.async {

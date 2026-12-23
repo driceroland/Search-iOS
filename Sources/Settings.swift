@@ -191,8 +191,8 @@ struct Settings: View {
                 Button("Restore") {
                     do {
                         try Bookmarks.shared.restore(file)
-                        restoreResult = "Missing bookmarks restored."
-                    } catch { restoreResult = "Couldn't read that bookmark backup." }
+                        restoreResult = String(localized: "Missing bookmarks restored.")
+                    } catch { restoreResult = String(localized: "Couldn't read that bookmark backup.") }
                 }
             }
             .confirmationDialog(
