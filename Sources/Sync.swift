@@ -104,6 +104,11 @@ final class Sync: NSObject, ObservableObject {
     @Published private(set) var bookmarkProblem: String?
     private var joining = false
     private var needsBookmarkFetch = false
+    private enum BookmarkWrite { case ready, failed, retrying }
+    private var bookmarkWrite = BookmarkWrite.ready
+    private var needsBookmarkRetry: Bool {
+        bookmarkProblem != nil || bookmarkWrite != .ready || meta.bookmarks?.waiting.isEmpty == false
+    }
 
     private static var file: URL { Store.file("sync.json") }
 
@@ -180,7 +185,7 @@ final class Sync: NSObject, ObservableObject {
     /// Back in front: anything new from the other devices.
     func refresh() {
         guard let engine else { return }
-        if !meta.joined || needsBookmarkFetch || meta.bookmarks?.waiting.isEmpty == false {
+        if !meta.joined || needsBookmarkFetch || needsBookmarkRetry {
             Task.detached { await self.join() }
             return
         }
@@ -292,7 +297,13 @@ final class Sync: NSObject, ObservableObject {
     }
 
     fileprivate func bookmarkWriteFailed() {
+        bookmarkWrite = .failed
         bookmarkProblem = String(localized: "Couldn't save bookmarks on this device. Check available storage.")
+    }
+
+    fileprivate func bookmarkWriteRetried() {
+        bookmarkWrite = .ready
+        settleBookmarks()
     }
 
     private func bookmarkFailure(_ error: Error) {
@@ -309,12 +320,19 @@ final class Sync: NSObject, ObservableObject {
             let cached = try BookmarkSync.read(cache)
             if importing {
                 try Bookmarks.shared.adopt(BookmarkSync.join(cached, mine, importing: true))
-                meta.bookmarks = BookmarkSync(agreed: cache)
+                // Turning sync back on can reuse an upload iCloud never saw.
+                // Its absence from the next Mac edit isn't a deletion.
+                var state = meta.bookmarks ?? BookmarkSync(agreed: [:])
+                if state.agreed != cache { state.unsure = true }
+                state.agreed = cache
+                meta.bookmarks = state
             } else {
                 let recover = Bookmarks.shared.missingFile || BookmarkSync.wiped(cached, in: mine)
                 try Bookmarks.shared.adopt(recover ? BookmarkSync.join(mine, cached) : mine)
             }
-            bookmarkProblem = meta.bookmarks?.waiting.isEmpty == false ? String(localized: "Waiting to retry bookmark sync.") : nil
+            if bookmarkWrite == .ready {
+                bookmarkProblem = meta.bookmarks?.waiting.isEmpty == false ? String(localized: "Waiting to retry bookmark sync.") : nil
+            }
         } catch { bookmarkFailure(error) }
     }
 
@@ -344,7 +362,7 @@ final class Sync: NSObject, ObservableObject {
     }
 
     private func settleBookmarks() {
-        guard meta.joined, !needsBookmarkFetch, meta.bookmarks?.waiting.isEmpty == false else { return }
+        guard meta.joined, !needsBookmarkFetch, needsBookmarkRetry else { return }
         receiveBookmarks([], settled: true)
     }
 
@@ -352,16 +370,28 @@ final class Sync: NSObject, ObservableObject {
         guard settled || !changes.isEmpty else { return }
         defer { save() }
         guard meta.joined else {
+            // Only the parts actually fetched during the join are confirmed.
+            var state = meta.bookmarks ?? BookmarkSync(agreed: [:])
             for change in changes {
+                state.agreed[change.key] = change.data
+                state.waiting[change.key] = nil
                 meta.values[change.key] = change.data
                 meta.at[change.key] = change.data == nil ? nil : change.at
             }
+            meta.bookmarks = state
             return
         }
         var state = meta.bookmarks ?? BookmarkSync(agreed: BookmarkSync.parts(meta.values))
         for change in changes { state.waiting[change.key] = change }
         meta.bookmarks = state
         guard !needsBookmarkFetch else { return }
+        // An empty fetch can leave the in-memory list unchanged. In that
+        // case adopt() would skip the disk write that failed last time.
+        if settled, bookmarkWrite == .failed {
+            bookmarkWrite = .retrying
+            Bookmarks.shared.write(retrying: true)
+        }
+        guard bookmarkWrite == .ready else { return }
         let changes = Array(state.waiting.values)
         state.waiting.removeAll()
         let localDate = changes.compactMap { meta.at[$0.key] }.max() ?? .distantPast
@@ -1012,13 +1042,14 @@ final class Bookmarks: ObservableObject {
     /// One after the other, never two at once landing in the wrong order.
     private static let writing = DispatchQueue(label: "bookmarks.write", qos: .utility)
 
-    private func write() {
+    fileprivate func write(retrying: Bool = false) {
         missingFile = false
         let list = roots
         let file = Bookmarks.file
         Bookmarks.writing.async {
             do {
                 try JSONEncoder().encode(list).write(to: file, options: .atomic)
+                if retrying { Task { @MainActor in Sync.shared.bookmarkWriteRetried() } }
             } catch {
                 Task { @MainActor in Sync.shared.bookmarkWriteFailed() }
             }

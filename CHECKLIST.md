@@ -186,3 +186,11 @@ Use a disposable test account and synthetic bookmarks on both devices.
   Newer additions stay. Restoring twice should add no duplicates.
 - Try an import spanning multiple parts and a folder crossing a part
   boundary. Check that the folder appears once and ordering survives.
+- With a phone bookmark still waiting to upload, turn sync off and back
+  on. Let the phone fetch a Mac edit before its upload is confirmed.
+  Both changes should survive. Once the site appears on both devices,
+  delete it on the Mac and check that it leaves the phone.
+- In a test build, simulate a local bookmark file write failure. Refresh
+  with no new Mac edits. The warning should stay while writes fail.
+  Allow writes and refresh again. Check that the warning clears without
+  relaunching and the bookmark is still there after restarting.
