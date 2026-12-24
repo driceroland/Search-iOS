@@ -98,6 +98,9 @@ final class Sync: NSObject, ObservableObject {
         var device = UUID().uuidString
         /// The first full fetch is done: from then on, local changes go up.
         var joined = false
+        /// What iCloud hasn't confirmed. Optional, so a file from before it
+        /// still reads (Unsent.before).
+        var unsent: Unsent?
     }
     private var meta = Meta()
 
@@ -129,6 +132,11 @@ final class Sync: NSObject, ObservableObject {
         config.automaticallySync = true
         let engine = CKSyncEngine(config)
         self.engine = engine
+        if meta.joined, meta.unsent == nil {
+            meta.unsent = Unsent.before(values: meta.values, at: meta.at, device: meta.device) { key in
+                meta.fields[key].flatMap(Sync.record(fields:))?.modificationDate
+            }
+        }
         if meta.state == nil {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Sync.zoneID))])
         }
@@ -141,6 +149,7 @@ final class Sync: NSObject, ObservableObject {
         guard let engine else { return }
         let key = "device.\(meta.device)"
         meta.values[key] = nil
+        meta.unsent?.confirmed(key)
         engine.state.add(pendingRecordZoneChanges: [.deleteRecord(Sync.record(key))])
         Task.detached {
             try? await engine.sendChanges()
@@ -179,7 +188,29 @@ final class Sync: NSObject, ObservableObject {
             Task.detached { await self.join() }
             return
         }
-        Task.detached { try? await engine.fetchChanges() }
+        Task.detached {
+            do { try await engine.fetchChanges() } catch { return }
+            await self.resend()
+        }
+    }
+
+    /// A record to go up, kept as unsent until iCloud has it.
+    private func queue(_ id: CKRecord.ID) {
+        meta.unsent = meta.unsent ?? Unsent()
+        meta.unsent?.queued(id.recordName)
+        engine?.state.add(pendingRecordZoneChanges: [.saveRecord(id)])
+    }
+
+    /// What iCloud refused, or a quit lost, offered again. Only after a
+    /// fetch that went through, so nothing goes over a version not yet read.
+    private func resend(now: Date = Date()) {
+        guard let engine, meta.joined else { return }
+        let pending = Set(engine.state.pendingRecordZoneChanges.compactMap { change -> String? in
+            if case .saveRecord(let id) = change { return id.recordName }
+            return nil
+        })
+        guard let due = meta.unsent?.due(now: now, pending: pending, held: Set(meta.values.keys)), !due.isEmpty else { return }
+        engine.state.add(pendingRecordZoneChanges: due.map { .saveRecord(Sync.record($0)) })
     }
 
     /// The first fetch, then what is here goes up.
@@ -197,6 +228,7 @@ final class Sync: NSObject, ObservableObject {
         meta.joined = true
         save()
         browser.map(publish)
+        resend()
     }
 
     // MARK: what changes here
@@ -241,6 +273,7 @@ final class Sync: NSObject, ObservableObject {
             meta.values[key] = nil
             meta.at[key] = nil
             meta.fields[key] = nil
+            meta.unsent?.confirmed(key)
             engine.state.add(pendingRecordZoneChanges: [.deleteRecord(Sync.record(key))])
         }
         save()
@@ -284,11 +317,11 @@ final class Sync: NSObject, ObservableObject {
     }
 
     private func putData(_ key: String, _ data: Data) {
-        guard let engine, meta.joined, meta.values[key] != data else { return }
+        guard engine != nil, meta.joined, meta.values[key] != data else { return }
         meta.values[key] = data
         meta.at[key] = Date()
+        queue(Sync.record(key))
         save()
-        engine.state.add(pendingRecordZoneChanges: [.saveRecord(Sync.record(key))])
     }
 
     /// The last pin was taken off by hand here, since the pins last went
@@ -345,9 +378,11 @@ final class Sync: NSObject, ObservableObject {
         let oursEmpty = Sync.bookmarksPart(key) != nil && Bookmarks.shared.roots.isEmpty && !Bookmarks.shared.emptiedByHand
         if let ours = meta.at[key], ours > at, meta.values[key] != nil, !oursEmpty {
             // Ours is newer: it goes up again over this one.
-            engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)])
+            queue(record.recordID)
+            save()
             return
         }
+        meta.unsent?.confirmed(key)
         let first = !meta.joined
         meta.at[key] = at
         meta.values[key] = data
@@ -407,6 +442,7 @@ final class Sync: NSObject, ObservableObject {
         meta.values[key] = nil
         meta.at[key] = nil
         meta.fields[key] = nil
+        meta.unsent?.confirmed(key)
         if key.hasPrefix("device.") { others[String(key.dropFirst(7))] = nil }
         if key == "spaces" { spaces = [] }
         // A later part gone: the tree is what the others say.
@@ -431,7 +467,11 @@ final class Sync: NSObject, ObservableObject {
 
     fileprivate func sent(_ changes: CKSyncEngine.Event.SentRecordZoneChanges) {
         for saved in changes.savedRecords {
-            meta.fields[saved.recordID.recordName] = Sync.fields(of: saved)
+            let key = saved.recordID.recordName
+            meta.fields[key] = Sync.fields(of: saved)
+            // One changed here while its save was on its way is still to go.
+            let data = saved.encryptedValues["data"] as? Data
+            if data == nil || data == meta.values[key] { meta.unsent?.confirmed(key) }
         }
         var failed = false
         for failure in changes.failedRecordSaves {
@@ -444,7 +484,7 @@ final class Sync: NSObject, ObservableObject {
                     meta.fields[key] = Sync.fields(of: theirs)
                     let at = theirs["at"] as? Date ?? .distantPast
                     if let ours = meta.at[key], ours > at {
-                        engine?.state.add(pendingRecordZoneChanges: [.saveRecord(id)])
+                        queue(id)
                     } else {
                         meta.at[key] = nil
                         apply(theirs)
@@ -452,21 +492,26 @@ final class Sync: NSObject, ObservableObject {
                 }
             case .zoneNotFound:
                 engine?.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Sync.zoneID))])
-                engine?.state.add(pendingRecordZoneChanges: [.saveRecord(id)])
+                queue(id)
             case .unknownItem:
                 meta.fields[key] = nil
-                engine?.state.add(pendingRecordZoneChanges: [.saveRecord(id)])
+                queue(id)
             case .networkFailure, .networkUnavailable, .serviceUnavailable, .requestRateLimited, .zoneBusy:
                 break // the engine tries again by itself
             default:
                 // Nothing that fails is quiet: which record, and why.
                 problem = Sync.upload(key, failed: failure.error)
                 failed = true
+                if meta.values[key] != nil {
+                    meta.unsent = meta.unsent ?? Unsent()
+                    meta.unsent?.refuse(key)
+                }
             }
         }
         if failed {
             uploadFailed = true
-        } else if uploadFailed, !changes.savedRecords.isEmpty {
+        } else if uploadFailed, !changes.savedRecords.isEmpty, meta.unsent?.refused.isEmpty != false {
+            // The open tabs going up doesn't say the pins refused are in.
             problem = nil
             uploadFailed = false
         }
