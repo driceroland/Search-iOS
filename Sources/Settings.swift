@@ -11,6 +11,8 @@ struct Settings: View {
     @State private var askingData = false
     @State private var askingHistory = false
     @State private var askingErase = false
+    @State private var restoring: URL?
+    @State private var restoreResult: String?
     @ObservedObject private var sync = Sync.shared
 
     var body: some View {
@@ -104,6 +106,21 @@ struct Settings: View {
                     if prefs.sync, let problem = sync.problem {
                         Text(problem).foregroundStyle(Palette.muted)
                     }
+                    if prefs.sync, let message = sync.bookmarkProblem {
+                        Text(message).foregroundStyle(Palette.muted)
+                    }
+                    let copies = Bookmarks.copies
+                    if !copies.isEmpty {
+                        Menu("Restore Bookmarks…") {
+                            ForEach(copies, id: \.self) { file in
+                                let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                                Button(date?.formatted(date: .abbreviated, time: .standard) ?? file.lastPathComponent) {
+                                    restoring = file
+                                }
+                            }
+                        }
+                    }
+                    if let restoreResult { Text(restoreResult).foregroundStyle(Palette.muted) }
                     Button("Delete Search's Data from iCloud", role: .destructive) {
                         askingErase = true
                     }
@@ -166,6 +183,16 @@ struct Settings: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { done() }
+                }
+            }
+            .confirmationDialog("Restore missing bookmarks? Current bookmarks stay. With sync on, restored bookmarks go to your other devices too.",
+                                isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                                titleVisibility: .visible, presenting: restoring) { file in
+                Button("Restore") {
+                    do {
+                        try Bookmarks.shared.restore(file)
+                        restoreResult = String(localized: "Missing bookmarks restored.")
+                    } catch { restoreResult = String(localized: "Couldn't read that bookmark backup.") }
                 }
             }
             .confirmationDialog(

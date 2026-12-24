@@ -2351,6 +2351,106 @@
           }
         }
       }
+    },
+    "Couldn't save bookmarks on this device. Check available storage.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer les favoris sur cet appareil. Vérifiez l’espace disponible."
+          }
+        }
+      }
+    },
+    "Couldn't back up bookmarks. Sync paused for bookmarks.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de créer une copie des favoris. La synchronisation des favoris est suspendue."
+          }
+        }
+      }
+    },
+    "Couldn't read all bookmark records. Sync paused for bookmarks.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de lire tous les favoris. La synchronisation des favoris est suspendue."
+          }
+        }
+      }
+    },
+    "Waiting to retry bookmark sync.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente d’une nouvelle tentative de synchronisation des favoris."
+          }
+        }
+      }
+    },
+    "Couldn't save the sync state on this iPhone.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer l’état de la synchronisation sur cet iPhone."
+          }
+        }
+      }
+    },
+    "Restore Bookmarks…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer les favoris…"
+          }
+        }
+      }
+    },
+    "Restore missing bookmarks? Current bookmarks stay. With sync on, restored bookmarks go to your other devices too.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer les favoris manquants ? Vos favoris actuels seront conservés. Si la synchronisation est activée, les favoris restaurés apparaîtront aussi sur vos autres appareils."
+          }
+        }
+      }
+    },
+    "Restore": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer"
+          }
+        }
+      }
+    },
+    "Missing bookmarks restored.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les favoris manquants ont été restaurés."
+          }
+        }
+      }
+    },
+    "Couldn't read that bookmark backup.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de lire cette copie des favoris."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
