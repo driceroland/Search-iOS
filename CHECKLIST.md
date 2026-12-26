@@ -94,7 +94,7 @@ logosystem.co (light top, sign-up modal with a form), news.ycombinator.com
 | 54 | Search suggestions | Settings, off by default: the engine's suggestions under history; never in private |
 | 55 | Liquid Glass | iOS 26: pill, count, field, suggestions, menu, sheet buttons are glass; iOS 18 the old look |
 | 56 | Error page | a dead address: "Can't open this page", the reason, Try Again |
-| 57 | Video full screen turns | full screen video rotates to landscape; back to portrait after (device) |
+| 57 | Video full screen turns | full screen video rotates to landscape and fills the whole screen, turned after or sideways already; back to portrait after, the page where it was (`tools/fullscreen/run.sh`, and the device) |
 | 58 | Menu: bookmark, close | hold the pill: Add to Bookmarks / In Bookmarks, Close Tab |
 | 59 | Close All | in the sheet's top right when more than one tab; confirm; pins stay |
 | 60 | Not secure | an http page says so in the pill |

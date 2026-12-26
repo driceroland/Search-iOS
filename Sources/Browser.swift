@@ -103,7 +103,17 @@ final class Browser: NSObject, ObservableObject {
     let chrome = Chrome()
     /// The screen's safe area, for telling each page how much of it the
     /// status bar and the pill cover.
-    var safe = EdgeInsets() { didSet { if safe != oldValue { cover(); rail = Rail.of(safe) } } }
+    var safe = EdgeInsets() {
+        didSet {
+            guard safe != oldValue else { return }
+            // An iPhone turned by a page in full screen turns back when that
+            // ends: the pages behind keep the insets they'll have again.
+            // Told of the sideways ones, a page at its top came back a
+            // clock's height too low.
+            if !Shortcuts.turning || Shortcuts.onPad { cover() }
+            rail = Rail.of(safe)
+        }
+    }
     /// The column beside the camera, where the Duo's screens have one.
     @Published private(set) var rail = Rail()
     /// Whether this iPhone has a hinge (iPhone Duo), learned at launch so

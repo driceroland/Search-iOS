@@ -1,0 +1,10 @@
+name: FullScreen
+options: { deploymentTarget: { iOS: "18.0" } }
+targets:
+  UI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UI]
+    settings: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.officecommun.search.fullscreen, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: 5 }
+schemes:
+  UI: { build: { targets: { UI: all } }, test: { targets: [UI] } }

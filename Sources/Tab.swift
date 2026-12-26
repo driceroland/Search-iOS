@@ -203,14 +203,7 @@ final class Tab: NSObject, ObservableObject, Identifiable {
         // else held keeps iOS's menu (an image: Save to Photos, Copy).
         web.allowsLinkPreview = true
         web.isInspectable = true
-        if #available(iOS 26.0, *) {
-            // WebKit is told what's covered (see `cover`) and does the rest.
-            web.scrollView.contentInsetAdjustmentBehavior = .never
-        } else {
-            // The page stops above the pill (see SearchApp's pageFoot):
-            // nothing of it is under the pill to make room for.
-            web.scrollView.contentInsetAdjustmentBehavior = .always
-        }
+        web.scrollView.contentInsetAdjustmentBehavior = Self.adjustment
         web.scrollView.delegate = self
         web.isFindInteractionEnabled = true
         Shield.shared.protect(web.configuration.userContentController)
@@ -251,6 +244,7 @@ final class Tab: NSObject, ObservableObject, Identifiable {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.loading = self.web.isLoading
+                    if self.loading { self.place = nil }
                     if !self.loading {
                         self.waking = false
                         self.readGround()
@@ -266,10 +260,18 @@ final class Tab: NSObject, ObservableObject, Identifiable {
             },
             web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
                 MainActor.assumeIsolated {
-                    Shortcuts.turning = web.fullscreenState == .inFullscreen || web.fullscreenState == .enteringFullscreen
+                    // Only once it is in place: turned on the way in (a phone
+                    // held sideways already), WebKit kept the page at its
+                    // upright size in a corner of the screen.
+                    Shortcuts.turning = web.fullscreenState == .inFullscreen
                     // Back from fullscreen: the colours read while the player
                     // filled the screen were its own, read the page's again.
-                    guard web.fullscreenState == .notInFullscreen else { return }
+                    guard web.fullscreenState == .notInFullscreen else {
+                        self?.uncover()
+                        return
+                    }
+                    self?.tellCovers()
+                    self?.putBack()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         self?.readGround()
                         self?.readEdge()
@@ -431,6 +433,8 @@ final class Tab: NSObject, ObservableObject, Identifiable {
         guard room != keyboardRoom else { return }
         keyboardRoom = room
         let foot = max(folded, room)
+        // In full screen, kept for the way back (`tellCovers`).
+        guard !filling else { return }
         if web.scrollView.contentInset.bottom != foot {
             web.scrollView.contentInset.bottom = foot
         }
@@ -462,25 +466,117 @@ final class Tab: NSObject, ObservableObject, Identifiable {
       return e.getBoundingClientRect().bottom + (window.visualViewport ? -window.visualViewport.offsetTop : 0); })()
     """
 
-    /// What of the page the status bar and the pill cover. From iOS 26 WebKit
-    /// lays fixed and sticky elements out inside what's left, and lets the
-    /// page scroll on under the covers; before, the page only learns the
-    /// sizes its viewport can take (for lvh/svh), and the scroll view keeps
-    /// room at the foot.
     /// iOS 26 carries the colour of a page's fixed edges under the bars; the
     /// fullscreen player's own (Reddit's red box, a black one) was kept there
     /// after it closed. Changing the insets makes WebKit look again.
     private func reextend() {
         guard #available(iOS 26.0, *) else { return }
+        // Full screen again already: nothing covers the page there.
+        guard !filling else { return }
         let insets = web.obscuredContentInsets
         guard insets != .zero else { return }
         var nudged = insets; nudged.bottom += 1
         web.obscuredContentInsets = nudged
-        DispatchQueue.main.async { [weak self] in self?.web.obscuredContentInsets = insets }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.filling else { return }
+            self.web.obscuredContentInsets = insets
+        }
     }
 
+    /// What of the page the status bar and the pill cover. From iOS 26 WebKit
+    /// lays fixed and sticky elements out inside what's left, and lets the
+    /// page scroll on under the covers; before, the page only learns the
+    /// sizes its viewport can take (for lvh/svh), and the scroll view keeps
+    /// room at the foot.
+    ///
+    /// Not while the page fills the screen: nothing of the app's is over it
+    /// then. WebKit clears the insets on the way in, but turning the phone
+    /// changes the safe area, which told the page about the pill again: the
+    /// player stopped a pill's height short of the bottom. What was asked
+    /// meanwhile is kept, and told once the page is back in its place.
     func cover(top: CGFloat, bottom: CGFloat, least: CGFloat, most: CGFloat, wide: Bool = false) {
-        web.wide = wide
+        covers = Covers(top: top, bottom: bottom, least: least, most: most, wide: wide)
+        if !filling { tellCovers() }
+    }
+
+    private struct Covers {
+        var top, bottom, least, most: CGFloat
+        var wide: Bool
+    }
+    /// What covers the page when it's in its place, last told to `cover`.
+    private var covers: Covers?
+
+    /// Whether the scroll view makes room for the safe area by itself, with
+    /// the page in its place.
+    private static var adjustment: UIScrollView.ContentInsetAdjustmentBehavior {
+        // WebKit is told what's covered (see `cover`) and does the rest.
+        if #available(iOS 26.0, *) { return .never }
+        // The page stops above the pill (see SearchApp's pageFoot): nothing
+        // of it is under the pill to make room for.
+        return .always
+    }
+
+    /// In element full screen, on the way in or on the way out: the page is
+    /// WebKit's, in a window of its own.
+    private var filling: Bool { web.fullscreenState != .notInFullscreen }
+
+    /// In full screen nothing covers the page. WebKit clears the insets
+    /// itself before it says it is entering, but not the viewport's sizes
+    /// (svh), nor what `cover` may have told in between; and it takes the
+    /// scroll view's room for the safe area back into its own hands, which
+    /// kept a page without `viewport-fit=cover` short of both sides.
+    private func uncover() {
+        guard web.fullscreenState != .exitingFullscreen else { return }
+        web.setMinimumViewportInset(.zero, maximumViewportInset: .zero)
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        guard #available(iOS 26.0, *) else { return }
+        if web.obscuredContentInsets != .zero { web.obscuredContentInsets = .zero }
+        if web.scrollView.contentInset != .zero { web.scrollView.contentInset = .zero }
+    }
+
+    /// The page's zoom and scroll as a finger last left them.
+    private struct Place {
+        var url: URL?
+        var zoom: CGFloat
+        var offset: CGPoint
+    }
+    private var place: Place?
+
+    private func keepPlace() {
+        guard !filling else { return }
+        place = Place(url: web.url, zoom: web.scrollView.zoomScale, offset: web.scrollView.contentOffset)
+    }
+
+    /// WebKit puts zoom and scroll back itself, but with the phone turning
+    /// upright under it at the same time: a page pinched larger came back at
+    /// another zoom, or back at its left edge. Looked at again once turned;
+    /// a page that has moved on, or one a finger is on, is left alone.
+    private func putBack() {
+        for delay in [0.3, 0.8] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, !self.filling, let place = self.place, place.url == self.web.url else { return }
+                let scroll = self.web.scrollView
+                guard !scroll.isTracking, !scroll.isDecelerating, !scroll.isZooming else { return }
+                if abs(scroll.zoomScale - place.zoom) > 0.01 {
+                    scroll.setZoomScale(place.zoom, animated: false)
+                    scroll.setContentOffset(place.offset, animated: false)
+                } else if abs(scroll.contentOffset.x - place.offset.x) > 1 {
+                    scroll.contentOffset.x = place.offset.x
+                }
+            }
+        }
+    }
+
+    private func tellCovers() {
+        guard let covers else { return }
+        let top = covers.top, bottom = covers.bottom
+        var least = covers.least, most = covers.most
+        web.wide = covers.wide
+        // Full screen leaves the scroll view adding the safe area to the
+        // insets below: the page's top came back a clock's height too low.
+        if web.scrollView.contentInsetAdjustmentBehavior != Self.adjustment {
+            web.scrollView.contentInsetAdjustmentBehavior = Self.adjustment
+        }
         if #available(iOS 26.0, *) {
             let insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
             if web.obscuredContentInsets != insets { web.obscuredContentInsets = insets }
@@ -500,7 +596,6 @@ final class Tab: NSObject, ObservableObject, Identifiable {
             }
             web.scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
         }
-        var least = least, most = most
         if #unavailable(iOS 26.0) { least = 0; most = 0 }
         let low = UIEdgeInsets(top: top, left: 0, bottom: least, right: 0)
         let high = UIEdgeInsets(top: top, left: 0, bottom: most, right: 0)
@@ -638,6 +733,8 @@ extension Tab: UIScrollViewDelegate {
         startedAtTop = view.contentOffset.y <= -view.adjustedContentInset.top + 1
     }
 
+    func scrollViewDidEndZooming(_ view: UIScrollView, with content: UIView?, atScale scale: CGFloat) { keepPlace() }
+
     func scrollViewDidScroll(_ view: UIScrollView) {
         // How far a pull from the top has gone, for the arrow that shows it.
         let past = -view.adjustedContentInset.top - view.contentOffset.y
@@ -660,6 +757,7 @@ extension Tab: UIScrollViewDelegate {
     }
 
     func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate: Bool) {
+        if !willDecelerate { keepPlace() }
         // Let go well past the top: load the page again.
         // Only a pull that began at the top: a fling back up that
         // overshoots isn't asking for anything.
@@ -670,6 +768,7 @@ extension Tab: UIScrollViewDelegate {
 
 
     func scrollViewDidEndDecelerating(_ view: UIScrollView) {
+        keepPlace()
         readGround()
         scrolled?(.rest)
     }

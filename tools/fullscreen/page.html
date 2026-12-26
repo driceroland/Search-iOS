@@ -1,0 +1,26 @@
+<!doctype html><html><head><title>Full screen</title>
+<script>
+// ?fit: a page that asks for the whole screen itself; without it, one that
+// leaves the camera's side to the browser. Both must fill it in full screen.
+document.write('<meta name="viewport" content="width=device-width, initial-scale=1' + (location.search === '?fit' ? ', viewport-fit=cover' : '') + '">')
+</script>
+<style>
+body { margin: 0; height: 3000px; font: 17px system-ui }
+#player { margin-top: 400px; width: 100%; height: 220px; background: #a00; color: #fff }
+#player:fullscreen { margin: 0; width: 100%; height: 100% }
+button { font-size: 22px; padding: 14px; margin: 60px 90px 0 }
+#small { position: fixed; visibility: hidden; height: 100svh }
+</style></head><body>
+<div id="player"><button>Full</button><p id="say"></p></div><i id="small"></i>
+<script>
+const player = document.getElementById('player')
+document.querySelector('button').onclick = () =>
+  document.fullscreenElement ? document.exitFullscreen() : player.requestFullscreen()
+setTimeout(() => scrollTo(0, 200), 500)
+setInterval(() => {
+  const box = player.getBoundingClientRect()
+  document.getElementById('say').textContent = document.fullscreenElement
+    ? `full ${innerWidth}x${innerHeight} player ${[box.x, box.y, box.width, box.height].map(Math.round)} small ${document.getElementById('small').offsetHeight}`
+    : `page ${innerWidth}x${innerHeight} player ${Math.round(box.y)} small ${document.getElementById('small').offsetHeight} scroll ${Math.round(scrollY)}`
+}, 100)
+</script></body></html>
