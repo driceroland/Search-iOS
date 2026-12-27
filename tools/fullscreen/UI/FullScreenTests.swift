@@ -57,8 +57,13 @@ final class FullScreenTests: XCTestCase {
 
     /// The page, which scrolls itself a little: what it says of itself at rest.
     private func open(_ query: String) -> String {
-        app.open(URL(string: "http://127.0.0.1:8931/page.html\(query)")!)
-        XCTAssertTrue(line("page ").waitForExistence(timeout: 20))
+        // A simulator just started can lose the first link it's given.
+        var opened = false
+        for _ in 0..<3 where !opened {
+            app.open(URL(string: "http://127.0.0.1:8931/page.html\(query)")!)
+            opened = line("page ").waitForExistence(timeout: 20)
+        }
+        XCTAssertTrue(opened, "the page never loaded")
         Thread.sleep(forTimeInterval: 2)
         return line("page ").label
     }
