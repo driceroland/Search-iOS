@@ -174,6 +174,9 @@ extension Browser {
     func lock() {
         guard Prefs.shared.lockPrivate, tabs.contains(where: \.isPrivate) else { return }
         locked = true
+        // What a private page is asking goes, answered as dismissed: it
+        // would stay over the lock, and in the app switcher's picture.
+        if frontLocked { question?.dismiss(animated: false) }
     }
 
     /// Back in front on a private tab: asked at once.

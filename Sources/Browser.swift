@@ -93,6 +93,9 @@ final class Browser: NSObject, ObservableObject {
     /// it was answered, and how many it asked in a row, each the moment the
     /// one before was answered.
     private var questions: (page: ObjectIdentifier, at: Date, inARow: Int)?
+    /// What the page in front is asking now, put away when the private
+    /// tabs lock (lock()).
+    weak var question: UIViewController?
     /// Bumped when what was typed can't be anywhere. The field shivers.
     @Published private(set) var refusals = 0
     /// A word over the pill, and gone: the Mac's toasts.
@@ -1295,26 +1298,35 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     /// dismissed at once. So is a page asking again the moment it's
     /// answered, past the third time: an alert in a loop kept the pill out
     /// of reach, and the tab couldn't be closed. It may ask again once it
-    /// has let a second go by.
+    /// has let a second go by. Nor is anything asked over a private page
+    /// locked behind Face ID: the site's name and its words would show over
+    /// the lock.
     private func ask(
         _ webView: WKWebView, _ message: String, from frame: WKFrameInfo,
         cancel: Bool = false, text: String? = nil, reply: @escaping (Bool, String?) -> Void
     ) {
         let page = ObjectIdentifier(webView)
-        var inARow = 1
-        if let last = questions, last.page == page, Date().timeIntervalSince(last.at) < 1 {
-            inARow = last.inARow + 1
-        }
-        guard active?.web === webView, inARow <= 3 else {
+        let inARow = inARow(page)
+        guard active?.web === webView, !frontLocked, inARow <= 3 else {
             if inARow > 3 { questions = (page, Date(), inARow) }
             reply(false, nil)
             return
         }
-        Present.ask(message, from: frame, cancel: cancel, text: text) { [weak self] ok, typed in
+        question = Present.ask(message, from: frame, cancel: cancel, text: text) { [weak self] ok, typed in
             self?.questions = (page, Date(), inARow)
             reply(ok, typed)
         }
     }
+
+    /// How many the page has asked in a row, this one counted: each asked
+    /// less than a second after the one before was answered.
+    private func inARow(_ page: ObjectIdentifier) -> Int {
+        guard let last = questions, last.page == page, Date().timeIntervalSince(last.at) < 1 else { return 1 }
+        return last.inARow + 1
+    }
+
+    /// The page in front is a private one, locked behind Face ID.
+    var frontLocked: Bool { locked && active?.isPrivate == true }
 }
 
 /// The pill's fold: 0 open, 1 folded down to the site's name.
