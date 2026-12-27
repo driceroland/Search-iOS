@@ -164,12 +164,13 @@ enum Present {
     /// the iPhone's. `reply` is told exactly once, as WebKit wants: OK (with
     /// what was typed, for a prompt) or not; an alert that couldn't be shown
     /// answers as cancelled.
+    @discardableResult
     static func ask(
         _ message: String, from frame: WKFrameInfo, cancel: Bool, text: String?,
         reply: @escaping (Bool, String?) -> Void
-    ) {
+    ) -> UIViewController? {
         let answer = Answer(otherwise: (false, nil)) { reply($0.0, $0.1) }
-        guard let top = top() else { return }
+        guard let top = top() else { return nil }
         let host = frame.securityOrigin.host
         let alert = UIAlertController(
             title: host.isEmpty ? String(localized: "This page says") : host,
@@ -185,6 +186,7 @@ enum Present {
             answer.give((true, alert?.textFields?.first?.text))
         })
         top.present(alert, animated: true)
+        return alert
     }
 
     /// A site asking for a name and a password itself, as a router, a
