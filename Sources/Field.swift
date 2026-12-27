@@ -317,6 +317,11 @@ struct Field: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // Said for what it does, as the site's chip says it: the
+                // symbol alone read "Close".
+                .accessibilityLabel(browser.typed.isEmpty
+                    ? Text("Stop searching \(browser.site?.name ?? "")")
+                    : Text("Clear"))
                 .transition(.opacity)
             }
         }
