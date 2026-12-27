@@ -1353,12 +1353,21 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // would pass for the page you're looking at. And only its own server:
         // a picture or a frame from another one would ask in the page's name,
         // so it goes without, as Chrome and Firefox have it.
+        // Cancelled, it counts in the page's questions in a row, as alert()
+        // does: a page sending you back to its sign-in after every Cancel
+        // kept the pill out of reach. A wrong password doesn't, and keeps its
+        // second go. Nothing is asked over a locked private tab either.
         let page = webView.url?.host(percentEncoded: false)?.lowercased()
-        guard active?.web === webView, page == space.host.lowercased(), challenge.previousFailureCount < 2 else {
+        let asker = ObjectIdentifier(webView)
+        let inARow = challenge.previousFailureCount > 0 ? 1 : inARow(asker)
+        guard active?.web === webView, page == space.host.lowercased(), !frontLocked, inARow <= 3,
+              challenge.previousFailureCount < 2 else {
+            if inARow > 3 { questions = (asker, Date(), inARow) }
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
-        Present.signIn(challenge) { credential in
+        question = Present.signIn(challenge) { [weak self] credential in
+            self?.questions = credential == nil ? (asker, Date(), inARow) : nil
             completionHandler(credential == nil ? .cancelAuthenticationChallenge : .useCredential, credential)
         }
     }

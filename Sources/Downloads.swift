@@ -193,11 +193,12 @@ enum Present {
     /// printer or a staging server does: its address is the title, as the
     /// Mac's. `reply` is told exactly once, nil for Cancel; the fields say
     /// what they are, so iOS can fill them from the passwords kept.
+    @discardableResult
     static func signIn(
         _ challenge: URLAuthenticationChallenge, reply: @escaping (URLCredential?) -> Void
-    ) {
+    ) -> UIViewController? {
         let answer = Answer<URLCredential?>(otherwise: nil, reply)
-        guard let top = top() else { return }
+        guard let top = top() else { return nil }
         let space = challenge.protectionSpace
         let scheme = space.protocol ?? "https"
         let standard = space.port == 0 || space.port == (scheme == "https" ? 443 : 80)
@@ -237,6 +238,7 @@ enum Present {
         })
         alert.preferredAction = alert.actions.last
         top.present(alert, animated: true)
+        return alert
     }
 
     /// Given once, whatever happens: let go without an answer, it answers
