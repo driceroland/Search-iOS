@@ -1620,6 +1620,26 @@
         }
       }
     },
+    "The site says: “%@”": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le site indique : « %@ »"
+          }
+        }
+      }
+    },
+    "This connection isn't encrypted: the password can be read on the way.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette connexion n’est pas chiffrée : le mot de passe peut être lu en chemin."
+          }
+        }
+      }
+    },
     "The site wants a name and a password.": {
       "localizations": {
         "fr": {

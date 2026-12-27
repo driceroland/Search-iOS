@@ -201,8 +201,15 @@ enum Present {
         let standard = space.port == 0 || space.port == (scheme == "https" ? 443 : 80)
         let host = space.host.contains(":") ? "[\(space.host)]" : space.host
         let origin = "\(scheme)://\(host)" + (standard ? "" : ":\(space.port)")
-        var words = space.realm.flatMap { $0.isEmpty ? nil : "“\($0)”" }
+        // The realm is the site's own text and could say anything ("your
+        // Apple ID password"): given as its words, on one line, cut short.
+        let realm = space.realm.map { $0.split(whereSeparator: \.isNewline).joined(separator: " ") }
+            .map { $0.count > 80 ? String($0.prefix(79)) + "…" : $0 }
+        var words = realm.flatMap { $0.isEmpty ? nil : String(localized: "The site says: “\($0)”") }
             ?? String(localized: "The site wants a name and a password.")
+        if !space.receivesCredentialSecurely {
+            words += "\n" + String(localized: "This connection isn't encrypted: the password can be read on the way.")
+        }
         if challenge.previousFailureCount > 0 { words += "\n" + String(localized: "That wasn't accepted. Try again.") }
         let alert = UIAlertController(
             title: String(localized: "\(origin) asks you to sign in"), message: words, preferredStyle: .alert

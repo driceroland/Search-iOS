@@ -1322,8 +1322,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     /// staging server, a router. Left to WebKit, it went on without one and
     /// only the site's refusal showed, with no way in. Asked as the Mac asks
     /// it (Dialogs.swift): one wrong answer gets another go, the second is
-    /// taken as "not for me". Kept for the session, not remembered. Every
-    /// other challenge, a certificate's above all, stays WebKit's own.
+    /// taken as "not for me". Kept for the session, not remembered: a
+    /// private tab's with the private cookies, gone when the last private
+    /// tab closes (Web.privateStore). Every other challenge, a
+    /// certificate's above all, stays WebKit's own.
     func webView(
         _ webView: WKWebView,
         didReceive challenge: URLAuthenticationChallenge,
@@ -1336,8 +1338,11 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             return
         }
         // Only the page in front asks, as with alert(): a tab behind asking
-        // would pass for the page you're looking at.
-        guard active?.web === webView, challenge.previousFailureCount < 2 else {
+        // would pass for the page you're looking at. And only its own server:
+        // a picture or a frame from another one would ask in the page's name,
+        // so it goes without, as Chrome and Firefox have it.
+        let page = webView.url?.host(percentEncoded: false)?.lowercased()
+        guard active?.web === webView, page == space.host.lowercased(), challenge.previousFailureCount < 2 else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
