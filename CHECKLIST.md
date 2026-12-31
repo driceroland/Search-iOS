@@ -101,6 +101,7 @@ logosystem.co (light top, sign-up modal with a form), news.ycombinator.com
 | 61 | Start page | new tab: Bookmarks and Often visited tiles above the field |
 | 62 | Welcome | first launch only: three screens, Start browsing |
 | 63 | French | iPhone in French: every word in French, Info.plist prompts too |
+| 64 | Duo, camera | closed: the header under the camera (a site's menu, its cart, the line below them) ends short of it, from the first moment it shows, and so does a bar that sticks there once the page is scrolled; the rest of the page keeps the whole width; unfold, fold, scroll, back, a held link opened: right each time; `tools/camera/run.sh` |
 
 ## Last run
 
