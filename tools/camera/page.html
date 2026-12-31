@@ -1,0 +1,151 @@
+<!doctype html><html><head><title>Camera</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* { box-sizing: border-box }
+body { margin: 0; height: 3000px; font: 17px system-ui }
+header { position: relative; display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 0 16px; background: #eee }
+button { height: 36px; border: 0; font: 15px system-ui; background: #ccc }
+#say { position: fixed; top: 200px; left: 20px; right: 20px }
+</style></head><body>
+<p id="say"></p>
+<script>
+// ?name: one page each; says "name ok", or what was wrong. For a closed
+// iPhone Duo, whose camera a row has to end short of.
+const name = location.search.slice(1), END = 382
+const wait = ms => new Promise(done => setTimeout(done, ms))
+const say = text => document.getElementById('say').textContent = `${name} ${text}`
+const the = q => document.querySelector(q), right = q => the(q).getBoundingClientRect().right
+// The address bar folding: another height, the same width.
+const fold = () => dispatchEvent(new Event('resize'))
+const wrong = []
+const want = (ok, what) => { if (!ok) wrong.push(what) }
+const clear = q => want(right(q) <= END + 1 && the(q).getBoundingClientRect().left >= 0, `${q} ends at ${Math.round(right(q))}`)
+const row = (style = '', inside = '') => document.body.insertAdjacentHTML('afterbegin', `<header style="${style}"><b>Logo</b>${inside}<button id="menu">Menu</button></header>`)
+
+const pages = {
+  async row() { row(); await wait(1200); clear('#menu'); want(right('header') === innerWidth, 'the row lost its width') },
+  // What the site does to the row afterwards counts.
+  async site() {
+    row(); await wait(1200)
+    the('header').style.background = 'rgb(1, 2, 3)'; the('header').style.setProperty('--mine', '1')
+    await wait(800); clear('#menu')
+    want(getComputedStyle(the('header')).backgroundColor === 'rgb(1, 2, 3)', 'lost the new colour')
+    the('header').style.display = 'none'; fold()
+    await wait(800); want(!the('header').offsetHeight, 'a closed bar came back')
+    want(the('header').getAttribute('style').includes('--mine'), 'lost a property')
+  },
+  // The colour of a button at the edge isn't the row's.
+  async colour() {
+    row('padding-right: 0; background: none')
+    the('#menu').style.cssText = 'height: 60px; background: rgb(0, 90, 255)'
+    await wait(1200); clear('#menu')
+    want(getComputedStyle(the('header')).backgroundColor === 'rgba(0, 0, 0, 0)', 'the row took the colour of a button')
+  },
+  // More buttons, once the row is short already, and moved only once.
+  async late() {
+    row(); await wait(1200); const at = right('#menu')
+    the('header').insertAdjacentHTML('beforeend', '<button id="pin" style="position: absolute; right: 90px; width: 30px">P</button><button id="corner" style="position: absolute; right: 16px; bottom: 0; height: 12px">C</button>')
+    await wait(1000); ['#menu', '#pin', '#corner'].forEach(clear)
+    want(right('#menu') === at, `the row moved twice, to ${Math.round(right('#menu'))}`)
+  },
+  // Long words are too wide to step aside: never off the other edge.
+  async words() {
+    document.body.insertAdjacentHTML('afterbegin', `<h1 style="margin: 30px 16px; font-size: 30px">${'Long words '.repeat(11)}</h1>`)
+    await wait(1200); want(the('h1').getBoundingClientRect().left === 16, 'the words moved')
+  },
+  // No room in the row, but some between its things.
+  async push() {
+    row('padding: 0 20px 0 0', '<span style="flex: none; width: 90px"></span><button id="bell" style="width: 44px; flex: none">B</button><button id="apps" style="width: 44px; flex: none">A</button>')
+    document.querySelectorAll('header > *').forEach(e => e.style.flex = 'none')
+    the('b').style.width = '190px'; the('b').textContent = ''; the('#menu').style.width = '78px'
+    await wait(1200); clear('#menu')
+    want(right('#apps') <= the('#menu').getBoundingClientRect().left && right('#bell') <= the('#apps').getBoundingClientRect().left, 'one is on another')
+  },
+  // The site's own words are stronger than most.
+  async important() {
+    document.head.insertAdjacentHTML('beforeend', '<style>header { padding: 0 16px !important; width: 100% !important; transition: all .4s }</style>')
+    row(); await wait(1500); clear('#menu')
+  },
+  // Things on their way past the camera are left alone.
+  async list() {
+    document.body.insertAdjacentHTML('afterbegin', `<div id="list" style="height: 100vh; overflow: auto">${'<div style="display: flex; justify-content: space-between; padding: 12px 16px"><span>Row</span><button>Go</button></div>'.repeat(80)}</div>`)
+    await wait(1000)
+    for (let i = 0; i < 8; i++) { the('#list').scrollTop += 67; await wait(300) }
+    const moved = [...document.querySelectorAll('#list button')].slice(2).filter(b => b.getBoundingClientRect().right < innerWidth - 20)
+    want(!moved.length, `${moved.length} rows moved`)
+  },
+  // Down and back up: in its place the whole way.
+  async scroll() {
+    row(); await wait(1200)
+    const seen = new Set(); let on = true
+    const watch = () => { seen.add(Math.round(right('#menu'))); if (on) requestAnimationFrame(watch) }
+    watch()
+    for (const y of [300, 900, 400, 0]) { scrollTo(0, y); fold(); await wait(400) }
+    on = false; clear('#menu'); want(seen.size === 1, `was at ${[...seen]}`)
+  },
+  // A header of two rows is one: the second ends where the first does.
+  async whole() {
+    document.body.insertAdjacentHTML('afterbegin', '<nav style="background: #eee"><header style="height: 50px"><b>Logo</b><button id="menu">Menu</button></header><header style="height: 50px"><b>Two</b><button id="second">Go</button></header></nav>')
+    await wait(1200); clear('#menu'); clear('#second'); want(right('nav') === innerWidth, 'the header lost its width')
+  },
+  // Not one with rows of other colours, or that scroll sideways.
+  async bands() {
+    for (const [what, style, inside] of [['of its own colour', 'background: rgb(0, 90, 255)', ''], ['that scrolls', 'overflow-x: auto', '<div style="width: 900px">Long</div>']]) {
+      document.body.insertAdjacentHTML('afterbegin', `<nav style="background: #eee"><header style="height: 28px"><b>Logo</b><button id="menu" style="height: 28px">Menu</button></header><div id="more" style="height: 30px; ${style}">${inside}</div></nav>`)
+      await wait(1200); clear('#menu'); want(right('#more') === innerWidth, `a row ${what} ends at ${right('#more')}`)
+      the('nav').remove()
+    }
+  },
+  // One more row, once it is short already: anew, as it is now.
+  async grow() {
+    document.body.insertAdjacentHTML('afterbegin', '<nav style="background: #eee"><header style="height: 50px"><b>Logo</b><button id="menu">Menu</button></header><header style="height: 50px"><b>Two</b></header></nav>')
+    await wait(1200); clear('#menu')
+    the('nav').insertAdjacentHTML('beforeend', '<div id="more" style="height: 40px; background: rgb(0, 90, 255)"></div>')
+    await wait(1500); clear('#menu'); want(right('#more') === innerWidth, `the new row ends at ${right('#more')}`)
+  },
+  // The line under a header doesn't run into the camera; one at its other
+  // edge stays as it is.
+  async line() {
+    row('height: 50px; border-bottom: 1px solid rgb(9, 9, 9); border-top: 3px solid rgb(255, 90, 0)'); await wait(1200)
+    const s = getComputedStyle(the('header')), end = parseFloat(s.backgroundSize)
+    want(s.borderBottomColor === 'rgba(0, 0, 0, 0)' && end > 300 && end <= END + 1, `the line ends at ${end}`)
+    want(s.borderTopColor === 'rgb(255, 90, 0)' && right('header') === innerWidth, 'the other edge changed')
+  },
+  // A bar that will stick under the camera ends short of it before it does.
+  async stick() {
+    document.body.insertAdjacentHTML('afterbegin', '<div style="height: 130px"></div><nav style="position: sticky; top: 0; display: flex; justify-content: center; height: 40px"><button style="width: 120px">One</button><button style="width: 120px">Two</button><button id="tab" style="width: 120px">Three</button></nav>')
+    await wait(1200); clear('#tab')
+    const seen = new Set(); let on = true
+    const watch = () => { seen.add(Math.round(right('#tab'))); if (on) requestAnimationFrame(watch) }
+    watch()
+    for (const y of [60, 128, 200, 600, 100, 0]) { scrollTo(0, y); fold(); await wait(400) }
+    on = false; want(seen.size === 1, `was at ${[...seen]}`)
+  },
+  // A search field there is narrower, nothing in it needed under the camera.
+  async field() {
+    document.body.insertAdjacentHTML('afterbegin', '<div id="field" style="margin: 45px 16px; height: 44px; border-radius: 22px; background: #ddd"></div>')
+    await wait(1200); clear('#field'); want(the('#field').getBoundingClientRect().left === 16, 'it moved')
+  },
+  // A strip a finger can move is left whole.
+  async strip() {
+    document.body.insertAdjacentHTML('afterbegin', `<div id="strip" style="overflow-x: auto; white-space: nowrap; padding-top: 30px">${'<button style="width: 80px">One</button> '.repeat(20)}</div>`)
+    await wait(1200)
+    const last = [...document.querySelectorAll('#strip button')].map(b => b.getBoundingClientRect())
+    want(the('#strip').clientWidth === innerWidth && getComputedStyle(the('#strip')).paddingRight === '0px', 'the strip is shorter')
+    want(last.every((b, i) => !i || Math.abs(b.left - last[i - 1].left - (last[1].left - last[0].left)) < 1), 'one button moved')
+  },
+  // From the first moment it's drawn, a stylesheet that is late included.
+  async first() {
+    row(); document.head.insertAdjacentHTML('beforeend', '<style>header { height: 64px }</style>')
+    const seen = []
+    for (let i = 0; i < 20; i++) { await new Promise(requestAnimationFrame); seen.push(Math.round(right('#menu'))) }
+    want(seen.slice(2).every(x => x <= END + 1), `was at ${seen}`)
+  },
+}
+;(async () => {
+  // Folded a moment ago, or not at all: the camera is only there closed.
+  if (innerWidth !== 466) return say(`needs a closed iPhone Duo, this is ${innerWidth} wide`)
+  await pages[name]()
+  say(wrong.length ? `wrong: ${wrong.join('; ')}` : 'ok')
+})()
+</script></body></html>

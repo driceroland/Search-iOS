@@ -328,7 +328,7 @@ struct ContentView: View {
             // than the safe area: unfolding zeroed the side inset, which
             // brought the bar back, which restored the inset, freezing the
             // app until the 5-second watchdog killed it.
-            .modifier(DuoStatusBar(fallback: rail.on) { browser.markFoldable() })
+            .modifier(DuoStatusBar(fallback: rail.on, onFoldable: { browser.markFoldable() }, onCamera: { browser.camera = $0 }))
             // The pill becomes the field, and the field the pill, on the
             // keyboard's curve and in its time.
             .animation(still ? Motion.quick : keyboard.curve, value: browser.editing)
@@ -878,15 +878,17 @@ private struct HideOnScroll: ViewModifier {
 /// Hides the clock and battery when a Duo shows a vertical bar at the side,
 /// read from the system rather than the safe area so unfolding never loops
 /// between hiding the bar and losing the side inset. Also watches for a hinge
-/// so Duo pages can run the full width under the camera column.
+/// so Duo pages can run the full width under the camera column, and says where
+/// the camera is, for the row under it (CameraRow.swift).
 private struct DuoStatusBar: ViewModifier {
     let fallback: Bool
     let onFoldable: () -> Void
+    let onCamera: (CameraRow.Spot?) -> Void
 
     func body(content: Content) -> some View {
         #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
-            content.modifier(RailStatusBar(onFoldable: onFoldable))
+            content.modifier(RailStatusBar(onFoldable: onFoldable, onCamera: onCamera))
         } else {
             content.statusBarHidden(fallback)
         }
@@ -901,11 +903,13 @@ private struct DuoStatusBar: ViewModifier {
 private struct RailStatusBar: ViewModifier {
     @Environment(\.toolbarVerticalEdge) private var edge
     let onFoldable: () -> Void
+    let onCamera: (CameraRow.Spot?) -> Void
 
     func body(content: Content) -> some View {
         content
             .statusBarHidden(edge != nil)
             .background(Hinge(onFoldable: onFoldable).allowsHitTesting(false))
+            .background(CameraWatch(changed: onCamera).ignoresSafeArea().allowsHitTesting(false))
     }
 }
 

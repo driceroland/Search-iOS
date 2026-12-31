@@ -106,6 +106,11 @@ final class Browser: NSObject, ObservableObject {
     var safe = EdgeInsets() { didSet { if safe != oldValue { cover(); rail = Rail.of(safe) } } }
     /// The column beside the camera, where the Duo's screens have one.
     @Published private(set) var rail = Rail()
+    /// The camera over a closed Duo's page: the row under it ends short of it.
+    var camera: CameraRow.Spot? {
+        // Not a tab that hasn't loaded: it's told when it does.
+        didSet { if camera != oldValue { tabs.filter { $0.web.url != nil }.forEach { CameraRow.tell($0.web, camera) } } }
+    }
     /// Whether this iPhone has a hinge (iPhone Duo), learned at launch so
     /// pages run the full width under the camera column without affecting
     /// other iPhones.
@@ -642,6 +647,7 @@ final class Browser: NSObject, ObservableObject {
         let here = activeIndex.map { $0 + 1 } ?? tabs.count
         tabs.insert(kept, at: min(here, tabs.count))
         cover(kept)
+        CameraRow.tell(kept.web, camera)
         if behind {
             Feel.tick()
             say(String(localized: "Opened behind"))
@@ -998,6 +1004,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard let tab = tabs.first(where: { $0.web === webView }) else { return }
         apply(Sites.shared.prefs(tab.address), to: tab)
+        CameraRow.tell(webView, camera)
         tab.readGround()
         tab.readEdge(force: false)
         // A new page: what it measured is its own. Looked at once it has

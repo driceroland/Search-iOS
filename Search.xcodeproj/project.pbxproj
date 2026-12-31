@@ -19,6 +19,7 @@
 		AA11BB22CC33DD44EE550901 /* YouTubeAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550902 /* YouTubeAds.swift */; };
 		AA11BB22CC33DD44EE55D301 /* SiteSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D302 /* SiteSearch.swift */; };
 		AA11BB22CC33DD44EE55D403 /* Swipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D404 /* Swipe.swift */; };
+		C070C070C070C070C070C001 /* CameraRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C070C070C070C070C070C002 /* CameraRow.swift */; };
 		AA11BB22CC33DD44EE55D401 /* Wallpaper.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D402 /* Wallpaper.swift */; };
 		AA11BB22CC33DD44EE55D201 /* DuskColours.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D202 /* DuskColours.swift */; };
 		AA11BB22CC33DD44EE55D101 /* Dusk.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55D102 /* Dusk.swift */; };
@@ -61,6 +62,7 @@
 		AA11BB22CC33DD44EE550902 /* YouTubeAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeAds.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55D302 /* SiteSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteSearch.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55D404 /* Swipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Swipe.swift; sourceTree = "<group>"; };
+		C070C070C070C070C070C002 /* CameraRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraRow.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55D402 /* Wallpaper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wallpaper.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55D202 /* DuskColours.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuskColours.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55D102 /* Dusk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dusk.swift; sourceTree = "<group>"; };
@@ -141,6 +143,7 @@
 				AA11BB22CC33DD44EE550902 /* YouTubeAds.swift */,
 				AA11BB22CC33DD44EE55D302 /* SiteSearch.swift */,
 				AA11BB22CC33DD44EE55D404 /* Swipe.swift */,
+				C070C070C070C070C070C002 /* CameraRow.swift */,
 				AA11BB22CC33DD44EE55D402 /* Wallpaper.swift */,
 				AA11BB22CC33DD44EE55D202 /* DuskColours.swift */,
 				AA11BB22CC33DD44EE55D102 /* Dusk.swift */,
@@ -250,6 +253,7 @@
 				AA11BB22CC33DD44EE550901 /* YouTubeAds.swift in Sources */,
 				AA11BB22CC33DD44EE55D301 /* SiteSearch.swift in Sources */,
 				AA11BB22CC33DD44EE55D403 /* Swipe.swift in Sources */,
+				C070C070C070C070C070C001 /* CameraRow.swift in Sources */,
 				AA11BB22CC33DD44EE55D401 /* Wallpaper.swift in Sources */,
 				AA11BB22CC33DD44EE55D201 /* DuskColours.swift in Sources */,
 				AA11BB22CC33DD44EE55D101 /* Dusk.swift in Sources */,
