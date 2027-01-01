@@ -20,6 +20,14 @@
 				<string>https</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Search widget link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.officecommun.search</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSUserActivityTypes</key>
 	<array>

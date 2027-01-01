@@ -396,7 +396,11 @@ struct ContentView: View {
                 Prefs.shared.welcomed = true
                 welcoming = false
             }
-            browser.open(url)
+            if let destination = WidgetLink.destination(for: url) {
+                browser.fromWidget(destination)
+            } else {
+                browser.open(url)
+            }
         }
         .onContinueUserActivity(Handoff.browsing) { activity in
             if let url = Handoff.address(in: activity) { browser.open(url) }
