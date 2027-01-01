@@ -45,6 +45,13 @@ struct SearchWidget: Widget {
 
 struct SearchWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    /// Clear and Tinted Home Screens use accented rendering: the system removes
+    /// the background, makes everything white and gives us glass or tint. Use
+    /// white at alpha instead of palette colors so the pills and words stay
+    /// readable on it.
+    private var accented: Bool { renderingMode == .accented }
 
     var body: some View {
         Group {
@@ -96,10 +103,10 @@ struct SearchWidgetView: View {
 
     private func bar(_ label: LocalizedStringKey, height: CGFloat) -> some View {
         HStack(spacing: 10) {
-            SearchMark()
+            SearchMark(accented: accented)
             Text(label)
                 .font(.system(size: 16))
-                .foregroundStyle(Palette.ink.opacity(0.55))
+                .foregroundStyle(accented ? Color.white.opacity(0.78) : Palette.ink.opacity(0.55))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 0)
@@ -109,10 +116,10 @@ struct SearchWidgetView: View {
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
         .background(
             Capsule(style: .continuous)
-                .fill(Palette.wash)
+                .fill(accented ? Color.white.opacity(0.14) : Palette.wash)
                 .overlay(
                     Capsule(style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                        .strokeBorder(accented ? Color.white.opacity(0.34) : Palette.hairline, lineWidth: 1)
                 )
         )
     }
@@ -122,18 +129,22 @@ struct SearchWidgetView: View {
             HStack(spacing: 4) {
                 Image(systemName: symbol)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.ink.opacity(0.66))
+                    .foregroundStyle(accented ? Color.white.opacity(0.9) : Palette.ink.opacity(0.66))
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Palette.ink.opacity(0.78))
+                    .foregroundStyle(accented ? Color.white.opacity(0.96) : Palette.ink.opacity(0.78))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
             .background(
                 Capsule(style: .continuous)
-                    .fill(Palette.wash)
+                    .fill(accented ? Color.white.opacity(0.14) : Palette.wash)
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(accented ? Color.white.opacity(0.25) : Color.clear, lineWidth: 1)
+                    )
             )
             .contentShape(Capsule(style: .continuous))
         }
@@ -143,11 +154,24 @@ struct SearchWidgetView: View {
 
 /// The pill from the app icon, cropped as-is: the S sits left, as it does there.
 private struct SearchMark: View {
+    let accented: Bool
+
     var body: some View {
-        Image("SearchMark")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: 40, height: 18)
+        Group {
+            if accented {
+                // White pill with the S cut out, the way the system draws marks on glass.
+                Image("SearchMarkTemplate")
+                    .resizable()
+                    .interpolation(.high)
+                    .widgetAccentedRenderingMode(.accentedDesaturated)
+                    .scaledToFit()
+            } else {
+                Image("SearchMark")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+            }
+        }
+        .frame(width: 40, height: 18)
     }
 }
