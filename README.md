@@ -15,6 +15,7 @@ It uses **WebKit**, the engine every iPhone already has. It is not a copy of the
 ## How it works
 
 - **Tap the pill** to type. An address takes you there, words search. It finishes addresses from your own history and sends nothing anywhere until you press Go.
+- **Tap the widget** on the Home Screen to open a new tab ready to type; its medium shortcuts open a private tab, bookmarks or tabs.
 - **Drag the pill sideways** to walk your tabs. The page follows your finger.
 - **Swipe the pill up** for every tab: pinned pages as letters at the top, one line for each of the others. Swipe a line away to close it.
 - **Hold the pill** for the rest: back and forward, reload, share, find on page, reading mode, ads on or off for the site, pin.

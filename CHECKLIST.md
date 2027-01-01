@@ -101,6 +101,7 @@ logosystem.co (light top, sign-up modal with a form), news.ycombinator.com
 | 61 | Start page | new tab: Bookmarks and Often visited tiles above the field |
 | 62 | Welcome | first launch only: three screens, Start browsing |
 | 63 | French | iPhone in French: every word in French, Info.plist prompts too |
+| 64 | Widget | small and medium on the Home Screen; search opens a new tab with the field and keyboard, cold and warm; medium shortcuts open a private tab, bookmarks and tabs; light and dark; French |
 
 ## Last run
 
