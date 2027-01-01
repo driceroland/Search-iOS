@@ -5,25 +5,14 @@ import Foundation
 enum WidgetLink {
     static let scheme = "com.officecommun.search"
 
-    /// A search bar tapped: a new tab with the field up.
-    static let search = URL(string: "\(scheme)://search")!
-    /// The medium widget's shortcuts.
-    static let privateTab = URL(string: "\(scheme)://private")!
-    static let bookmarks = URL(string: "\(scheme)://bookmarks")!
-    static let tabs = URL(string: "\(scheme)://tabs")!
+    enum Destination: String {
+        case search, privateTab = "private", bookmarks, tabs
 
-    enum Destination {
-        case search, privateTab, bookmarks, tabs
+        var url: URL { URL(string: "\(WidgetLink.scheme)://\(rawValue)")! }
     }
 
     static func destination(for url: URL) -> Destination? {
-        guard url.scheme?.lowercased() == scheme else { return nil }
-        switch url.host?.lowercased() {
-        case "search": return .search
-        case "private": return .privateTab
-        case "bookmarks": return .bookmarks
-        case "tabs": return .tabs
-        default: return nil
-        }
+        guard url.scheme?.lowercased() == scheme, let host = url.host?.lowercased() else { return nil }
+        return Destination(rawValue: host)
     }
 }

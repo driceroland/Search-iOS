@@ -55,7 +55,7 @@ struct SearchWidgetView: View {
                 small
             }
         }
-        .widgetURL(WidgetLink.search)
+        .widgetURL(WidgetLink.Destination.search.url)
         .containerBackground(for: .widget) { Palette.ground }
     }
 
@@ -70,7 +70,7 @@ struct SearchWidgetView: View {
 
     private var medium: some View {
         VStack(spacing: 12) {
-            Link(destination: WidgetLink.search) {
+            Link(destination: WidgetLink.Destination.search.url) {
                 bar("Search or enter an address", height: 56)
             }
             .buttonStyle(.plain)
@@ -80,11 +80,12 @@ struct SearchWidgetView: View {
             GeometryReader { geo in
                 let room = max(0, geo.size.width - 16)
                 HStack(spacing: 8) {
-                    shortcut("Private", symbol: "eyeglasses", destination: WidgetLink.privateTab)
+                    // Bookmarks' longer label gets a little more room.
+                    shortcut("Private", symbol: "eyeglasses", destination: WidgetLink.Destination.privateTab.url)
                         .frame(width: room * 0.32)
-                    shortcut("Bookmarks", symbol: "book", destination: WidgetLink.bookmarks)
+                    shortcut("Bookmarks", symbol: "book", destination: WidgetLink.Destination.bookmarks.url)
                         .frame(width: room * 0.38)
-                    shortcut("Tabs", symbol: "square.on.square", destination: WidgetLink.tabs)
+                    shortcut("Tabs", symbol: "square.on.square", destination: WidgetLink.Destination.tabs.url)
                         .frame(width: room * 0.30)
                 }
             }
