@@ -244,8 +244,55 @@ final class Browser: NSObject, ObservableObject {
         showingTabs = false
     }
 
-    /// A link from another app.
+    /// A tap on one of the widget's controls: put everything down, then go there.
+    private func fromWidget(_ destination: WidgetLink.Destination) {
+        holding = false
+        finding = false
+        peek = nil
+        zapping = nil
+        askingCloseAll = false
+        askingFire = false
+        settings = false
+        showingOthers = false
+        siteSheet = false
+        switch destination {
+        case .search:
+            showingBookmarks = false
+            newTab()
+        case .privateTab:
+            showingBookmarks = false
+            newTab(private: true)
+        case .bookmarks:
+            leaveLockedPrivate()
+            editing = false
+            showingTabs = false
+            showingBookmarks = true
+        case .tabs:
+            leaveLockedPrivate()
+            editing = false
+            showingBookmarks = false
+            showingTabs = true
+        }
+    }
+
+    /// The widget's controls are not private: leaving a locked private tab for
+    /// one goes to ordinary pages instead, so the lock never stands in front of
+    /// a widget the person didn't ask to unlock.
+    private func leaveLockedPrivate() {
+        guard locked, active?.isPrivate == true else { return }
+        if let ordinary = tabs.first(where: { !$0.isPrivate }) {
+            select(ordinary)
+        } else {
+            newTab()
+        }
+    }
+
+    /// A link from another app, or one of the widget's controls.
     func open(_ url: URL) {
+        if let destination = WidgetLink.destination(for: url) {
+            fromWidget(destination)
+            return
+        }
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return }
         // An empty private tab in front (the app icon's New Private Tab)
         // doesn't take a link from another app: that one is ordinary.

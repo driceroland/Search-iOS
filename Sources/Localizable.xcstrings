@@ -2351,6 +2351,26 @@
           }
         }
       }
+    },
+    "Search or enter an address.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherchez ou saisissez une adresse."
+          }
+        }
+      }
+    },
+    "Opens Search ready to type": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre Search, prêt à saisir."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
