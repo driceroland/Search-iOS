@@ -245,7 +245,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// A tap on one of the widget's controls: put everything down, then go there.
-    func fromWidget(_ destination: WidgetLink.Destination) {
+    private func fromWidget(_ destination: WidgetLink.Destination) {
         holding = false
         finding = false
         peek = nil
@@ -275,7 +275,7 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    /// The widget's shortcuts are not private: leaving a locked private tab for
+    /// The widget's controls are not private: leaving a locked private tab for
     /// one goes to ordinary pages instead, so the lock never stands in front of
     /// a widget the person didn't ask to unlock.
     private func leaveLockedPrivate() {
@@ -287,8 +287,12 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    /// A link from another app.
+    /// A link from another app, or one of the widget's controls.
     func open(_ url: URL) {
+        if let destination = WidgetLink.destination(for: url) {
+            fromWidget(destination)
+            return
+        }
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return }
         // An empty private tab in front (the app icon's New Private Tab)
         // doesn't take a link from another app: that one is ordinary.
